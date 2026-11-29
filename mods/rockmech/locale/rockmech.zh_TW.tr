@@ -112,6 +112,7 @@ Supplier=供應商
 @1   Team @2 funds $@3=@1　第 @2 組資金 $@3
 @1   Funds $@2=@1　資金 $@2
 @1   You are not in a team yet; you will have funds once the teacher assigns you to a team=@1　你還沒分組，請老師分組後才有資金
+Page @1 / @2=第 @1 / @2 頁
 Free=免費
 [Supplier] Not enough money: @1 costs $@2=[供應商] 錢不夠：@1 要 $@2
 [Supplier] Your inventory is full=[供應商] 物品欄滿了

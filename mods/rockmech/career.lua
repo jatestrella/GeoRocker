@@ -556,7 +556,22 @@ rockmech.career_npcs = BOOTHS
 rockmech.career_tent_z = TENT_Z
 rockmech.career_vendor_spots = VENDOR_SPOTS
 
+-- 商店：卡片（跟研發頁一樣的格子），一頁 PER 張，上面的頁籤和 ◀ ▶ 翻頁（不用捲動）
+local shop_page = {}        -- 玩家名稱 → 正在看第幾頁
+local COLS, ROWS = 4, 3
+local PER = COLS * ROWS
+local CW, CH = 3.4, 3.9     -- 卡片格（含間隔）
+local function shop_list(kind)
+	local list = {}
+	for i, it in ipairs(cfg.shop) do
+		if (not kind or it.shop == kind) and not (it.sell_crusher and not cfg.sell_crusher) and not (it.needs_yard and not cfg.stockyard) and not (it.needs_gold and not (cfg.strata and (cfg.strata.body or cfg.strata.cu))) then
+			list[#list + 1] = i
+		end
+	end
+	return list
+end
 local function shop_form(name, kind)
+	local E = core.formspec_escape
 	local booth = BOOTHS[kind]
 	local who = booth and booth.title or S("Supplier")
 	local team = rockmech.team_of(name)
@@ -564,36 +579,40 @@ local function shop_form(name, kind)
 	local head = team and S("@1   Team @2 funds $@3", who, team, money)
 		or (rockmech.has_account(name) or not cfg.teacher) and S("@1   Funds $@2", who, money)      -- 不是教學地圖：沒有「等老師分組」
 		or S("@1   You are not in a team yet; you will have funds once the teacher assigns you to a team", who)
-	local out = {"formspec_version[6]size[13.5,13.2]", ("label[0.5,0.6;%s]"):format(core.formspec_escape(head))}
-	local list = {}
-	for i, it in ipairs(cfg.shop) do
-		if (not kind or it.shop == kind) and not (it.sell_crusher and not cfg.sell_crusher) and not (it.needs_yard and not cfg.stockyard) and not (it.needs_gold and not (cfg.strata and (cfg.strata.body or cfg.strata.cu))) then
-			list[#list + 1] = i
+	local list = shop_list(kind)
+	local pages = math.max(1, math.ceil(#list / PER))
+	local pg = math.max(1, math.min(pages, shop_page[name] or 1))
+	shop_page[name] = pg
+	local W = 0.5 + COLS * CW + 0.2
+	local y0 = pages > 1 and 2.0 or 1.3
+	local out = {("formspec_version[6]size[%g,%g]"):format(W, y0 + ROWS * CH + 0.3), ("label[0.5,0.6;%s]"):format(E(head))}
+	if pages > 1 then   -- 頁籤：◀ 1 2 3 ▶
+		out[#out + 1] = ("button[0.5,1.0;0.8,0.7;pg_prev;◀]"):format()
+		for k = 1, pages do
+			out[#out + 1] = ("style[pg_%d;bgcolor=%s]button[%g,1.0;0.8,0.7;pg_%d;%d]"):format(k, k == pg and "#c08020" or "#3a3e44", 0.5 + k * 0.9, k, k)
 		end
+		out[#out + 1] = ("button[%g,1.0;0.8,0.7;pg_next;▶]"):format(0.5 + (pages + 1) * 0.9)
+		out[#out + 1] = ("label[%g,1.35;%s]"):format(0.7 + (pages + 2) * 0.9, E(S("Page @1 / @2", tostring(pg), tostring(pages))))
 	end
-	-- 24 樣以內：兩欄、每欄 12 樣（由上往下）；更多：兩欄由左到右排，整片可以上下捲動（不然排到視窗外面看不到）
-	local scroll = #list > 24
-	local y0 = scroll and 0 or 1.2
-	if scroll then
-		local rows = math.ceil(#list / 2)
-		local view = 11.6
-		out[#out + 1] = ("scrollbaroptions[max=%d;smallstep=10;largestep=60]"):format(math.max(0, math.ceil((rows * 0.95 - view) / 0.1)))
-		out[#out + 1] = ("scrollbar[13.0,1.2;0.35,%g;vertical;shop_scroll;0]"):format(view)
-		out[#out + 1] = ("scroll_container[0,1.2;12.9,%g;shop_scroll;vertical;0.1]"):format(view)
-	end
-	for n, i in ipairs(list) do
+	for n = 1, PER do
+		local i = list[(pg - 1) * PER + n]
+		if not i then break end
 		local it = cfg.shop[i]
-		local col, row
-		if scroll then col, row = (n - 1) % 2, math.floor((n - 1) / 2)
-		else col, row = math.floor((n - 1) / 12), (n - 1) % 12 end
-		local x, y = 0.5 + col * 6.5, y0 + row * 0.95
+		local col, row = (n - 1) % COLS, math.floor((n - 1) / COLS)
+		local x, y = 0.5 + col * CW, y0 + row * CH
 		local p = rockmech.shop_price(it)      -- 炸藥、鋼材跟著市場走（market.lua）
 		local price = p == 0 and S("Free") or ("$%d"):format(p)
-		out[#out + 1] = ("item_image[%g,%g;0.8,0.8;%s]"):format(x, y, it.item)
-		out[#out + 1] = ("label[%g,%g;%s%s]"):format(x + 1, y + 0.4, core.formspec_escape(S(it.label)), it.count and (" ×" .. it.count) or "")
-		out[#out + 1] = ("button[%g,%g;2.2,0.8;buy_%d;%s]"):format(x + 3.9, y, i, core.formspec_escape(price))
+		out[#out + 1] = ("box[%g,%g;%g,%g;#2a2e34]box[%g,%g;%g,%g;#1e2228]"):format(x - 0.1, y - 0.1, CW - 0.3, CH - 0.2, x, y, CW - 0.5, CH - 0.4)
+		out[#out + 1] = ("item_image[%g,%g;1.6,1.6;%s]"):format(x + (CW - 0.5 - 1.6) / 2, y + 0.15, it.item)
+		if it.count then out[#out + 1] = ("label[%g,%g;×%d]"):format(x + CW - 1.25, y + 1.6, it.count) end
+		out[#out + 1] = ("textarea[%g,%g;%g,0.9;;;%s]"):format(x + 0.05, y + 1.85, CW - 0.6, E(S(it.label)))
+		out[#out + 1] = ("button[%g,%g;%g,0.7;buy_%d;%s]"):format(x + 0.15, y + CH - 1.25, CW - 0.8, i, E(price))
+		local d = core.registered_items[it.item]
+		local desc = d and d.description or ""
+		if desc ~= "" then
+			out[#out + 1] = ("tooltip[%g,%g;%g,1.8;%s;#101418;#ffffff]"):format(x, y, CW - 0.5, E(desc))
+		end
 	end
-	if scroll then out[#out + 1] = "scroll_container_end[]" end
 	return table.concat(out)
 end
 rockmech.shop_form = shop_form       -- 測試用
@@ -624,6 +643,19 @@ core.register_on_player_receive_fields(function(player, formname, fields)
 	if formname ~= SHOP then return end
 	local name = player:get_player_name()
 	local kind = shop_kind[name]
+	-- 翻頁
+	local pg = shop_page[name] or 1
+	local turn = fields.pg_prev and pg - 1 or fields.pg_next and pg + 1
+	for key in pairs(fields) do
+		local k = tonumber(key:match("^pg_(%d+)$"))
+		if k then turn = k end
+	end
+	if turn then
+		local pages = math.max(1, math.ceil(#shop_list(kind) / PER))
+		shop_page[name] = (turn - 1) % pages + 1
+		core.show_formspec(name, SHOP, shop_form(name, kind))
+		return true
+	end
 	for key in pairs(fields) do
 		local it = cfg.shop[tonumber(key:match("^buy_(%d+)$"))]
 		if it and (not kind or it.shop == kind) and not (it.sell_crusher and not cfg.sell_crusher) and not (it.needs_yard and not cfg.stockyard) then
@@ -702,6 +734,7 @@ end)
 
 local function open_shop(clicker, kind)
 	local name = clicker:get_player_name()
+	if shop_kind[name] ~= kind then shop_page[name] = 1 end     -- 換一攤從第一頁看
 	shop_kind[name] = kind
 	core.show_formspec(name, SHOP, shop_form(name, kind))
 end

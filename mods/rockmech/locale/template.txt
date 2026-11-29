@@ -112,6 +112,7 @@ Supplier=
 @1   Team @2 funds $@3=
 @1   Funds $@2=
 @1   You are not in a team yet; you will have funds once the teacher assigns you to a team=
+Page @1 / @2=
 Free=
 [Supplier] Not enough money: @1 costs $@2=
 [Supplier] Your inventory is full=
