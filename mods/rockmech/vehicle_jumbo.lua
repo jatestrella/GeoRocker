@@ -19,7 +19,7 @@ local HOLE = "rockmech:drill_hole"
 local EMULSION = "rockmech:emulsion"
 
 -- 底盤：外觀零件（不含車頭作業裝置）與共用的設定
-local function carrier(def, extra_parts)
+local function carrier(def, extra_parts, opts)
 	def.half, def.rear = 1.5, 9.5
 	def.lat = {-1, 0, 1}
 	def.tail_lat, def.tail_dy = {-1.1, 0, 1.1}, {1.2, 2.2}
@@ -45,7 +45,8 @@ local function carrier(def, extra_parts)
 		{pos = {x = 0, y = -0.4, z = 1.4}, size = {x = 2.2, y = 0.9, z = 0.8}, tex = box_tex("#4a4a4a")},      -- 作業裝置座
 		{pos = {x = 0, y = 0.45, z = -0.5}, size = {x = 2.4, y = 1.9, z = 2.2}, alpha = true, tex = {o, "[fill:16x16:#2a2a2a", side, side_l, win, o}},   -- 駕駛室（車窗半透明）
 		{pos = {x = 0, y = 0.45, z = -1.56}, size = {x = 2.36, y = 1.86, z = 0.04}, tex = box_tex(c)},   -- 駕駛室後牆
-		{pos = {x = 0, y = 0.2, z = -5.0}, size = {x = 2.4, y = 1.6, z = 3.2}, tex = {o, o, grille, grille, o, o}},   -- 動力箱
+		opts and opts.deck and {pos = {x = 0, y = 0.2, z = -6.0}, size = {x = 2.4, y = 1.6, z = 2.4}, tex = {o, o, grille, grille, o, o}}   -- 動力箱（短：前面是載料平台）
+			or {pos = {x = 0, y = 0.2, z = -5.0}, size = {x = 2.4, y = 1.6, z = 3.2}, tex = {o, o, grille, grille, o, o}},   -- 動力箱
 		{pos = {x = 0, y = 0.45, z = -8.4}, size = {x = 2.2, y = 1.9, z = 1.6}, tex = {reel, reel, reel, reel, reel, reel}},   -- 電纜捲盤
 	}
 	for _, w in ipairs({{x = -1.15, z = 0.4}, {x = 1.15, z = 0.4}, {x = -1.15, z = -7.0}, {x = 1.15, z = -7.0}}) do
