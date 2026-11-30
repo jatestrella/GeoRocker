@@ -115,7 +115,7 @@ local function lines(pos, meta)
 		S("Aggregate @1 / @2 m³", f1(meta:get_float("agg") / NLEV), AGG_CAP),
 		S("Cement @1 / @2 t", f1(meta:get_float("cement")), CEM_CAP),
 		tap and S("Water: on the town supply ($@1/m³)", ("%d"):format(cfg.water_fee or 0))
-			or S("Water @1 / @2 m³ (pump water in, or connect a water pipe)", f1(water), WATER_CAP),
+			or S("Water @1 / @2 m³ (pump water in, or pipe it from the water supply at the hardware store)", f1(water), WATER_CAP),
 		S("w/c @1: strength @2 MPa, cement @3 t/m³", f2(wc), ("%.0f"):format(28 * CC.abrams(wc)), f2(CC.cement_per_m3(wc))),
 	}
 	if meta:get_float("rej") > 0 then
@@ -180,7 +180,7 @@ function rockmech.batch_make(pos)
 			rockmech.add_money(owner, -fee)
 		end
 	else
-		return nil, S("No water: connect a water pipe from the water supply, or pump water into the plant")
+		return nil, S("No water: lay water pipes from the water supply at the hardware store, or pump water into the plant")
 	end
 	meta:set_float("agg", meta:get_float("agg") - NLEV)
 	meta:set_float("cement", meta:get_float("cement") - cem)
@@ -242,11 +242,11 @@ local function formspec(pos)
 	local F = core.formspec_escape
 	local L = lines(pos, meta)
 	local stopped = meta:get_int("stopped") == 1
-	local fs = {"formspec_version[6]size[9.5,6.4]",
+	local y = 0.9 + (#L + 1) * 0.55
+	local fs = {("formspec_version[6]size[9.5,%.2f]"):format(y + 3.4),      -- 高度跟著上面幾行走（「完成」不會被切掉）
 		("label[0.5,0.6;%s]"):format(F(stopped and S("Batching plant   Stopped") or S("Batching plant   Running"))),
 		("button[6.6,0.2;2.4,0.8;toggle;%s]"):format(F(stopped and S("Start") or S("Stop")))}
 	for i, l in ipairs(L) do fs[#fs + 1] = ("label[0.5,%.1f;%s]"):format(0.7 + i * 0.55, F(l)) end
-	local y = 0.9 + (#L + 1) * 0.55
 	fs[#fs + 1] = ("label[0.5,%.2f;%s]button[3.2,%.2f;1,0.7;wc_dec;−]button[4.4,%.2f;1,0.7;wc_inc;+]"):format(y + 0.35,
 		F(S("w/c @1", f2(wc_of(meta)))), y, y)
 	fs[#fs + 1] = ("label[0.5,%.2f;%s]"):format(y + 1.2, F(S("Less water: stronger, but more cement per m³")))

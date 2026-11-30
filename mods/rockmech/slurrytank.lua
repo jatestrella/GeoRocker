@@ -582,7 +582,7 @@ do
 	local r = 0.09
 	local lo, hi = -0.5, -0.5 + 2 * r + 0.04
 	core.register_node(WPIPE, {
-		description = S("Water pipe\nConnects the town water supply to slurry tanks"),
+		description = S("Water pipe\nConnects the town water supply to slurry tanks and batching plants"),
 		short_description = S("Water pipe"),
 		drawtype = "nodebox",
 		paramtype = "light",
@@ -606,7 +606,7 @@ do
 end
 
 core.register_node(HYDRANT, {
-	description = S("Water supply\nLay water pipes from here to your slurry tanks"),
+	description = S("Water supply\nLay water pipes from here to slurry tanks or a batching plant"),
 	short_description = S("Water supply"),
 	drawtype = "nodebox",
 	paramtype = "light",
@@ -628,7 +628,7 @@ core.register_node(HYDRANT, {
 	drop = "",
 	groups = {not_in_creative_inventory = 1},
 	on_construct = function(pos)
-		core.get_meta(pos):set_string("infotext", S("Water supply") .. "\n" .. S("Lay water pipes from here to your slurry tanks"))
+		core.get_meta(pos):set_string("infotext", S("Water supply") .. "\n" .. S("Lay water pipes from here to slurry tanks or a batching plant"))
 	end,
 })
 
