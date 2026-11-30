@@ -583,9 +583,13 @@ local function shop_form(name, kind)
 	local pages = math.max(1, math.ceil(#list / PER))
 	local pg = math.max(1, math.min(pages, shop_page[name] or 1))
 	shop_page[name] = pg
-	local W = 0.5 + COLS * CW + 0.2
+	local W = 0.5 + COLS * CW + 0.2 + (pages > 1 and 0.5 or 0)
 	local y0 = pages > 1 and 2.0 or 1.3
-	local out = {("formspec_version[6]size[%g,%g]"):format(W, y0 + ROWS * CH + 0.3), ("label[0.5,0.6;%s]"):format(E(head))}
+	local H = y0 + ROWS * CH + 0.3
+	local out = {("formspec_version[6]size[%g,%g]"):format(W, H)}
+	-- 滾輪翻頁：整個畫面包在不會動的捲動區（係數 0）裡，滾輪只改右邊捲軸的值（一格＝一頁），伺服器收到就換頁
+	if pages > 1 then out[#out + 1] = ("scroll_container[0,0;%g,%g;pg_scroll;vertical;0]"):format(W - 0.5, H) end
+	out[#out + 1] = ("label[0.5,0.6;%s]"):format(E(head))
 	if pages > 1 then   -- 頁籤：◀ 1 2 3 ▶
 		out[#out + 1] = ("button[0.5,1.0;0.8,0.7;pg_prev;◀]"):format()
 		for k = 1, pages do
@@ -612,6 +616,11 @@ local function shop_form(name, kind)
 		if desc ~= "" then
 			out[#out + 1] = ("tooltip[%g,%g;%g,1.8;%s;#101418;#ffffff]"):format(x, y, CW - 0.5, E(desc))
 		end
+	end
+	if pages > 1 then
+		out[#out + 1] = "scroll_container_end[]"
+		out[#out + 1] = ("scrollbaroptions[min=0;max=%d;smallstep=1;largestep=1;thumbsize=1;arrows=hide]scrollbar[%g,%g;0.35,%g;vertical;pg_scroll;%d]"):format(
+			pages - 1, W - 0.6, y0 - 0.1, ROWS * CH - 0.2, pg - 1)
 	end
 	return table.concat(out)
 end
@@ -650,6 +659,8 @@ core.register_on_player_receive_fields(function(player, formname, fields)
 		local k = tonumber(key:match("^pg_(%d+)$"))
 		if k then turn = k end
 	end
+	local ev = fields.pg_scroll and core.explode_scrollbar_event(fields.pg_scroll)
+	if ev and ev.type == "CHG" and ev.value + 1 ~= pg then turn = ev.value + 1 end     -- 滾輪／拖捲軸
 	if turn then
 		local pages = math.max(1, math.ceil(#shop_list(kind) / PER))
 		shop_page[name] = (turn - 1) % pages + 1
