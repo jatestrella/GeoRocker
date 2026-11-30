@@ -116,7 +116,7 @@ function rockmech.get_joint_sets()
 				local idx, dom = {}, rockmech.stress.strata_domain
 				for k, D in ipairs(S.domains) do idx[D] = k end
 				-- 重複的斷塊：每塊的柱狀圖帶著它是第幾種（_type）
-				opts.where = function(x, y, z) local D = dom(S, x, z); return D and (D._type or idx[D]) end
+				opts.where = function(x, y, z) local D = dom(S, x, z, y); return D and (D._type or idx[D]) end
 			end
 			for _, js in ipairs(cfg.joint_sets) do
 				if js.lith or js.lith_p32 then

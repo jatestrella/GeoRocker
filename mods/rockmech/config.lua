@@ -842,7 +842,8 @@ function config.load(get, opts)
 	--   rockmech_strata_fold = 振幅,波長,軸向方位（m、m、度；褶皺：層面上下起伏，起伏方向垂直軸向）
 	--   rockmech_strata_var = 變化比例,尺度（每層厚度 × (1 ± 比例)，沿層面緩慢變化；薄的會尖滅）
 	--   多個地質區：第 k 區（k ≥ 2）的設定名稱後面加 _k（rockmech_strata_2、rockmech_strata_attitude_2…），
-	--   rockmech_faults = 法線方位,距離:寬度,距離:寬度,…（直立斷層，由近到遠；斷層 k 是第 k 區和第 k+1 區的界線）
+	--   rockmech_faults = 法線方位,距離:寬度,距離:寬度,…（由近到遠；斷層 k 是第 k 區和第 k+1 區的界線）；
+	--   每條可以再加 :傾角:長度:中心（距離:寬度:傾角:長度:中心，見下面）
 	local function parse_strata(sfx)
 		local st = get("rockmech_strata" .. sfx)
 		if not (st and st ~= "") then return nil end
@@ -974,7 +975,22 @@ function config.load(get, opts)
 	if cfg.strata and fl and fl ~= "" then
 		local az = tonumber(tostring(fl):match("^%s*(%-?[%d.]+)"))
 		local F = {}
-		for d, w in tostring(fl):gmatch("(%-?[%d.]+)%s*:%s*([%d.]+)") do F[#F + 1] = {d = tonumber(d), w = tonumber(w)} end
+		for item in tostring(fl):gmatch("[^,]+") do
+			-- 距離:寬[:傾角[:長度[:中心]]]：傾角正 = 往法線方向傾、負 = 往反方向（沒給、90 = 直立）；
+			-- 長度：斷層帶（角礫岩）沿走向多長、中心在沿走向的哪裡（stress.lua 的 domain_of）
+			local p = {}
+			for v in item:gmatch("[^:]+") do p[#p + 1] = tonumber(v) end
+			if item:find(":") and p[1] and p[2] then
+				local f = {d = p[1], w = p[2]}
+				local dip = p[3]
+				if dip and math.abs(dip) > 1 and math.abs(dip) < 89.5 then
+					local r = math.rad(math.abs(dip))
+					f.cot, f.sgn, f.w = 1 / math.tan(r), dip > 0 and 1 or -1, p[2] / math.sin(r)      -- 寬照水平量
+				end
+				if p[4] and p[4] > 0 then f.L, f.c = p[4], p[5] or 0 end
+				F[#F + 1] = f
+			end
+		end
 		local domains = {cfg.strata}
 		for k = 2, #F + 1 do
 			local S = parse_strata("_" .. k)

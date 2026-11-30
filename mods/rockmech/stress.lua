@@ -287,18 +287,27 @@ end
 -- 地下一點的岩性 = 它離柱狀圖頂面多深（垂直層面量）落在哪一層
 ---------------------------------------------------------------------------
 
--- 多個地質區（S.faults，地圖產生器選了兩種以上的礦）：幾條平行的直立斷層把地圖切成幾區，每區一套柱狀圖（S.domains[k]，
--- 第 1 區就是 S 自己）。斷層 k 在沿法線方向 d 公尺、斷層帶寬 w：帶裡是斷層角礫岩（S.faults.lith）。
--- 回傳 (x, z) 這一欄的柱狀圖；在斷層帶裡回傳 nil
+-- 多個地質區（S.faults，地圖產生器選了兩種以上的礦）：幾條平行的斷層把地圖切成幾區，每區一套柱狀圖（S.domains[k]，
+-- 第 1 區就是 S 自己）。斷層 k 在 y = 0 的地方沿法線方向 d 公尺、斷層帶寬 w（垂直斷層面量）：帶裡是斷層角礫岩（S.faults.lith）。
+--   傾角（f.cot = cot 傾角、f.sgn = 往法線 ± 方向傾）：越深斷層面往傾向移 cot·深度；沒給就是直立。
+--   長度（f.L、中心 f.c：沿走向的座標 t = x·nz − z·nx）：斷層帶（角礫岩）只在這一段，兩頭 30 % 漸窄到 0；
+--   段外沒有角礫岩，兩區直接接觸（岩性界線照樣在斷層面上）。
+-- 回傳 (x, y, z) 的柱狀圖；在斷層帶裡回傳 nil。y 沒給 = 0（同一欄只看一個區的地方：地形、地圖產生器的欄快取）
 local block_of
-local function domain_of(S, x, z)
+local function domain_of(S, x, z, y)
 	if S.blocks then return block_of(S, x, z) end
 	local F = S.faults
 	if not F then return S end
 	local s = x * F.nx + z * F.nz
 	for k, f in ipairs(F) do
-		if s < f.d - f.w / 2 then return S.domains[k] end
-		if s <= f.d + f.w / 2 then return nil end
+		local d, w = f.d, f.w
+		if f.cot and y then d = d - y * f.cot * f.sgn end
+		if f.L then
+			local t = x * F.nz - z * F.nx
+			w = w * smooth((f.L / 2 - math.abs(t - f.c)) / (0.3 * f.L / 2))
+		end
+		if s < d - w / 2 then return S.domains[k] end
+		if w > 0 and s <= d + w / 2 then return nil end
 	end
 	return S.domains[#F + 1]
 end
@@ -418,10 +427,13 @@ function stress.strata_ref_y(S, x, z)
 end
 -- (x, z) 這一欄每層的底（離頂面的真厚度累計，m）。dmax：算到超過 dmax 再兩層就停（strata_at 單點查詢用）
 -- 透鏡（b.lens = 尺度 m）：厚度乘上雜訊鐘形，大部分地方是 0、一塊塊鼓起來（水泥礦大理岩裡的片岩透鏡）
-function stress.strata_column(S, x, z, dmax)
-	S = domain_of(S, x, z)
+-- y：哪個高度的區（傾斜的斷層，同一欄上下可能是不同區）；回傳的 col.D = 這是哪一區的
+function stress.strata_column(S, x, z, dmax, y)
+	S = domain_of(S, x, z, y)
 	if not S then return {} end          -- 斷層帶
-	return strata_column_raw(S, x, z, dmax)
+	local col = strata_column_raw(S, x, z, dmax)
+	col.D = S
+	return col
 end
 -- 已經是某一區（某一塊）的柱狀圖 S：不再找區
 strata_column_raw = function(S, x, z, dmax)
@@ -454,8 +466,9 @@ function stress.strata_at(S, x, y, z, col)
 		if lith then return lith, 1, 0.5, p2 end
 		prop = pr
 	end
-	local D = domain_of(S, x, z)
+	local D = domain_of(S, x, z, y)
 	if not D then return prop and "propylitic" or (S.blocks or S.faults).lith, 0, 0.5 end
+	if col and col.D ~= D then col = nil end       -- 欄快取是別的區（傾斜的斷層、斷層帶）：這一格自己算
 	if prop then
 		local lith, i, fr = stress.strata_at_domain(D, x, y, z, col)
 		local L = cu.cfg and cu.cfg.lithologies[lith]
