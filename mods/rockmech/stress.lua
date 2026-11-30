@@ -764,6 +764,20 @@ local function geo_terrain(cfg, x, z, H)
 	return h      -- 營地附近不再壓平（會變成一個碗）：村莊自己找平的地點（village.lua 的 V.site）
 end
 
+-- 單面山的蓋層：柱狀圖裡第一層砂岩（離柱狀圖頂多深、多厚）
+function stress.cap_of(S)
+	local cap = S.cap_info
+	if not cap then
+		local d = 0
+		for _, b in ipairs(S.beds) do
+			if b.lith == "sandstone" then cap = {top = d, t = b.t}; break end
+			d = d + b.t
+		end
+		cap = cap or {top = 0, t = S.beds[1].t}
+		S.cap_info = cap
+	end
+	return cap
+end
 function stress.free_terrain(cfg, x, z)
 	local T = cfg.terrain
 	if T.height then local h = T.height(x, z); return h, h end      -- 真實地形（高程網格）
@@ -778,16 +792,7 @@ function stress.free_terrain(cfg, x, z)
 		-- 上傾方向在蓋層頂高出平地 H 公尺的地方斷成陡崖：砂岩段 55°，底下軟的頁岩被侵蝕成 25° 的緩坡一直到平地。
 		-- 蓋層上面比較年輕的地層只在順向坡腳以外（平地底下）。陡崖線沿走向蜿蜒 ±0.15·尺度
 		local S = cfg.strata
-		local cap = S.cap_info
-		if not cap then
-			local d = 0
-			for _, b in ipairs(S.beds) do
-				if b.lith == "sandstone" then cap = {top = d, t = b.t}; break end
-				d = d + b.t
-			end
-			cap = cap or {top = 0, t = S.beds[1].t}
-			S.cap_info = cap
-		end
+		local cap = stress.cap_of(S)
 		local u = x * S.sin_dd + z * S.cos_dd
 		local w = x * S.cos_dd - z * S.sin_dd
 		local tan = math.max(math.tan(math.rad(2)), S.tan_dip)
@@ -891,7 +896,7 @@ function stress.body_hill(cfg, x, z)
 end
 -- 有沒有公式地形（礦帶、自由地形或鐵帽山丘）；有的話 (x, z) 比 surface_y 高幾公尺
 function stress.has_terrain(cfg) return cfg.lane_terrain ~= nil or cfg.terrain ~= nil or cfg.body_hills ~= nil or cfg.map_edge ~= nil end
-local function terrain_raw(cfg, x, z)
+local function base_raw(cfg, x, z)
 	if cfg.lane_terrain then return stress.lane_terrain(cfg, x, z) end
 	local t, hill = 0, 0
 	if cfg.terrain then t, hill = stress.free_terrain(cfg, x, z) end
@@ -900,6 +905,100 @@ local function terrain_raw(cfg, x, z)
 		local b = stress.body_hill(cfg, x, z)
 		if b > 0 then t, hill = t + b, (hill or 0) + b end
 	end
+	return t, hill
+end
+
+-- 水體（cfg.water_bodies，只給單一座單面山 cap）。高度都是相對 surface_y 的公尺；水面 Lw = 水填到第幾格（整數，那一格整格是水）。
+-- 河：順著走向（跟陡崖線一起蜿蜒）、在陡崖頂線往上傾方向 RIV_OFF m（陡崖腳外的平地），寬 10–14 m，水面在平地下 1 m、
+--   中間 2 m 深；每 FORD m 一處淺灘（1 m 深，車子開得過去），一路切過地圖邊緣的山。
+-- 水池：東西向溪谷（free_terrain 的順向河谷）切過陡崖的缺口裡，地面夠平的地方挖一個碗，水面比最低的池緣低 1 m
+local RIV_OFF, FORD, FORD_W, FORD_RAMP = 95, 65, 6, 10
+local function river_at(cfg, x, z)
+	local S = cfg.strata
+	local u = x * S.sin_dd + z * S.cos_dd
+	local w = x * S.cos_dd - z * S.sin_dd
+	local x0, z0 = w * S.cos_dd, -w * S.sin_dd          -- 同一條走向線上 u = 0 的點
+	local cap = stress.cap_of(S)
+	local tan = math.max(math.tan(math.rad(2)), S.tan_dip)
+	local top0 = stress.strata_ref_y(S, x0, z0) - cap.top / S.cos_dip - (cfg.surface_y or 0)
+	local T = cfg.terrain
+	local us = (top0 - T.h) / tan + T.scale * 0.3 * (fbm(w / T.scale, 0.5, 71) - 0.5) * 2      -- 陡崖頂線（跟 free_terrain 同一條）
+	local ur = us - RIV_OFF + 10 * (fbm(w / 70, 3.3, 97) - 0.5) * 2
+	local hw = 5 + 2 * fbm(w / 60, 7.7, 99)
+	return math.abs(u - ur), hw, w, u, us, ur
+end
+local ponds_cache
+local function ponds(cfg)
+	if ponds_cache and ponds_cache.cfg == cfg then return ponds_cache.list end
+	local S, T = cfg.strata, cfg.terrain
+	local list = {}
+	local VS = 130
+	local lim = (cfg.map_edge and cfg.map_edge.foot or 480) - 25
+	for k = -4, 4 do
+		if vnoise(k * 3.1, 0.5, 91) > 0.25 then           -- 跟 free_terrain 一樣：有的位置沒有溪
+			local n, last = 0, -math.huge
+			for u = -lim, lim, 6 do
+				local wc = k * VS + 45 * (fbm(u / 110, k * 1.7, 93) - 0.5) * 2
+				local x, z = u * S.sin_dd + wc * S.cos_dd, u * S.cos_dd - wc * S.sin_dd
+				local R = 8 + 5 * vnoise(k * 1.9, u / 40, 101)
+				local _, rhw, _, uu, us, ur = river_at(cfg, x, z)
+				-- 只在溪谷切過陡崖的那一段（河的東岸到陡崖頂線往裡 90 m）
+				local ok = n < 2 and u - last > 50 and math.abs(x) < lim - R and math.abs(z) < lim - R
+					and x * x + z * z > 130 * 130 and uu > ur + rhw + R + 15 and uu < us + 90
+				if ok then
+					local c = base_raw(cfg, x, z)
+					local lo, hi = math.huge, -math.huge
+					for i = 0, 31 do
+						local a = i * math.pi / 16
+						for _, rr in ipairs({R + 1, R + 3}) do
+							local h = base_raw(cfg, x + rr * math.cos(a), z + rr * math.sin(a))
+							lo, hi = math.min(lo, h), math.max(hi, h)
+						end
+					end
+					-- 谷底（順著谷往下傾也可以：水面比最低的池緣低 1 m，上游那半邊挖成碗），不在谷壁上
+					if hi - lo <= 8 and c <= lo + 4 then
+						list[#list + 1] = {x = x, z = z, R = R, Lw = math.floor(lo + 0.5) - 1}
+						n, last = n + 1, u
+					end
+				end
+			end
+		end
+	end
+	ponds_cache = {cfg = cfg, list = list}
+	return list
+end
+stress.water_ponds = ponds
+-- 這一欄的水體：回傳 河床／池底的高度上限（地形取 min）、水面 Lw；沒有水體回傳 nil
+local function water_at(cfg, x, z)
+	if not (cfg.water_bodies and cfg.terrain and cfg.terrain.mode == "cap" and cfg.strata) then return nil end
+	local r, hw, w = river_at(cfg, x, z)
+	local fw = w - FORD * math.floor(w / FORD + 0.5)
+	if math.abs(fw) < FORD_W and r < hw + FORD_RAMP then
+		-- 淺灘：河床 1 m 深，兩岸各一段 FORD_RAMP m 的緩坡（約 11°，坡度最差的車 15° 也上得去）
+		if r < hw then return -2, -1 end
+		return -2 + 2 * (r - hw) / FORD_RAMP, -1
+	end
+	if r < hw + 3 then
+		if r >= hw then return 0, nil end                 -- 河岸：切到平地（切過低地的丘陵）
+		return -1 - 2 * (1 - (r / hw) ^ 2), -1
+	end
+	for _, P in ipairs(ponds(cfg)) do
+		local dx, dz = x - P.x, z - P.z
+		local rr = dx * dx + dz * dz
+		if rr < P.R * P.R then
+			return P.Lw + 1 - 4 * (1 - rr / (P.R * P.R)), P.Lw
+		end
+	end
+	return nil
+end
+function stress.water_level(cfg, x, z)
+	local _, Lw = water_at(cfg, x, z)
+	return Lw
+end
+local function terrain_raw(cfg, x, z)
+	local t, hill = base_raw(cfg, x, z)
+	local cap = water_at(cfg, x, z)
+	if cap and cap < t then t = cap; hill = math.min(hill or 0, t) end
 	return t, hill
 end
 stress.terrain_raw = terrain_raw
@@ -1074,6 +1173,7 @@ function stress.natural_soil(cfg, x, z, rise, rise_at, ore_top)
 		ore_top, rise = false, math.max(rise, SOILC.min_rise)
 	end
 	if ore_top or rise < 0 then return 0 end
+	if cfg.water_bodies and stress.water_level(cfg, x, z) then return 0 end      -- 河床、池底：裸岩（土會把水吸走）
 	local NL = 8
 	local function noise_t(lo, hi) return math.floor(NL * (lo + (hi - lo) * fbm(x / 14, z / 14, 41)) + 0.5) end
 	if rise >= SOILC.min_rise then

@@ -89,6 +89,8 @@ end
 -- 剝除土壤（世界設定 rockmech_strip_soil）：土壤改成空氣，露出岩盤
 local strip = {}
 local c_air = core.get_content_id("air")
+local water_on = cfg.water_bodies and cfg.terrain and cfg.terrain.mode == "cap" and cfg.strata and true or false
+local c_water = water_on and core.get_content_id("rockmech:water") or nil
 if cfg.strip_soil then
 	for name, def in pairs(core.registered_nodes) do
 		if config.is_soil(name, def.groups, def.is_ground_content) then
@@ -267,7 +269,7 @@ core.register_on_generated(function(vm, minp, maxp, blockseed)
 	local emin, emax = vm:get_emerged_area()
 	local area = VoxelArea(emin, emax)
 	vm:get_data(data)
-	if seam or pit or strata or rail_line then vm:get_param2_data(p2data) end
+	if seam or pit or strata or rail_line or water_on then vm:get_param2_data(p2data) end
 
 	-- 每個 y 的目標 content id
 	local layer = stress.layer_table(cfg, minp.y, maxp.y)
@@ -297,6 +299,21 @@ core.register_on_generated(function(vm, minp, maxp, blockseed)
 				for y = math.max(minp.y, sy + 1), math.min(maxp.y, top) do
 					local vi = area:index(x, y, z)
 					if data[vi] == c_air then data[vi] = c_stone; stripped = stripped + 1 end
+				end
+				-- 水體（stress.water_level）：河床、池底比平地低的地方挖掉，水面以下填水（純水，param2 0）
+				if water_on then
+					if top < sy and minp.y <= sy then
+						changed, stripped = true, stripped + 1
+						for y = math.max(minp.y, top + 1), math.min(maxp.y, sy) do data[area:index(x, y, z)] = c_air end
+					end
+					local Lw = stress.water_level(cfg, x, z)
+					if Lw and top < sy + Lw then
+						for y = math.max(minp.y, top + 1), math.min(maxp.y, sy + Lw) do
+							local vi = area:index(x, y, z)
+							data[vi] = c_water; p2data[vi] = 0
+							changed = true
+						end
+					end
 				end
 			end
 		end
@@ -416,7 +433,7 @@ core.register_on_generated(function(vm, minp, maxp, blockseed)
 
 	if changed then
 		vm:set_data(data)
-		if seam or pit or strata or rail_line then vm:set_param2_data(p2data) end      -- 柱狀圖的礦層也有品位（以前漏寫，全用預設品位）
+		if seam or pit or strata or rail_line or water_on then vm:set_param2_data(p2data) end      -- 柱狀圖的礦層也有品位（以前漏寫，全用預設品位）
 		-- stone → 岩性 光照不變；剝除土壤會改變光照與水的流動
 		if stripped > 0 then
 			vm:calc_lighting()

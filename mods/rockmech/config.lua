@@ -1100,6 +1100,9 @@ function config.load(get, opts)
 			cfg.map_edge = {south = -me[1], north = me[1], foot = me[1], h = me[2], ramp = math.max(1, me[3])}
 		end
 	end
+	-- 水體（stress.water_level）：rockmech_water_bodies = true，單一座單面山（terrain cap）才有：
+	-- 陡崖腳外順著走向的河（有淺灘可以開車過）＋東西向溪谷切過陡崖的缺口裡的小水池
+	cfg.water_bodies = parse_bool(get("rockmech_water_bodies")) == true
 	local pit = numbers("rockmech_open_pit", 6)
 	if pit then
 		cfg.open_pit = {x0 = pit[1], z0 = pit[2], R = pit[3], D = pit[4], H = pit[5], W = pit[6],
