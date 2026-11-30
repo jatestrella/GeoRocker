@@ -132,11 +132,16 @@ for k = 1, NL do
 	for fam = 1, 2 do
 		local water = fam == 2
 		local name = water and wname_of(k) or name_of(k)
+		-- 整格用引擎的液體畫法：相鄰同一種液體之間的面不畫，水體看起來是連續的一片。
+		-- 不滿一格的（流動中、液面那一層）用 nodebox，只畫頂面，側面、底面透明，免得一格一格的線疊出來
+		local tex = water and "[fill:16x16:#ffffffb0" or ("[fill:16x16:" .. COLOR .. "c8")
+		local clear = "[fill:16x16:#ffffff00"
+		local full = k == NL
 		core.register_node(name, {
 			description = water and S("Water") or S("Bentonite slurry"),
-			drawtype = "nodebox",
-			node_box = {type = "fixed", fixed = {-0.5, -0.5, -0.5, 0.5, top, 0.5}},
-			tiles = {water and "[fill:16x16:#ffffffb0" or ("[fill:16x16:" .. COLOR .. "c8")},
+			drawtype = full and "liquid" or "nodebox",
+			node_box = not full and {type = "fixed", fixed = {-0.5, -0.5, -0.5, 0.5, top, 0.5}} or nil,
+			tiles = full and {{name = tex, backface_culling = false}} or {{name = tex, backface_culling = false}, clear, clear, clear, clear, clear},
 			use_texture_alpha = "blend",
 			paramtype = "light",
 			paramtype2 = water and "color" or nil,

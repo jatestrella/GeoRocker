@@ -909,10 +909,10 @@ local function base_raw(cfg, x, z)
 end
 
 -- 水體（cfg.water_bodies，只給單一座單面山 cap）。高度都是相對 surface_y 的公尺；水面 Lw = 水填到第幾格（整數，那一格整格是水）。
--- 河：順著走向（跟陡崖線一起蜿蜒）、在陡崖頂線往上傾方向 RIV_OFF m（陡崖腳外的平地），寬 10–14 m，水面在平地下 1 m、
---   中間 2 m 深；每 FORD m 一處淺灘（1 m 深，車子開得過去），一路切過地圖邊緣的山。
+-- 河：順著走向、在上傾那一側（陡崖面對的那邊）地圖邊緣往內 RIV_IN m 的低地上，跟採礦區、小鎮、鐵路都隔開，
+--   寬 10–14 m，水面在平地下 1 m、中間 2 m 深；每 FORD m 一處淺灘（1 m 深，車子開得過去），一路切過地圖邊緣的山。
 -- 水池：東西向溪谷（free_terrain 的順向河谷）切過陡崖的缺口裡，地面夠平的地方挖一個碗，水面比最低的池緣低 1 m
-local RIV_OFF, FORD, FORD_W, FORD_RAMP = 95, 65, 6, 10
+local RIV_IN, FOOT_OFF, FORD, FORD_W, FORD_RAMP = 35, 95, 65, 6, 10
 local function river_at(cfg, x, z)
 	local S = cfg.strata
 	local u = x * S.sin_dd + z * S.cos_dd
@@ -923,9 +923,11 @@ local function river_at(cfg, x, z)
 	local top0 = stress.strata_ref_y(S, x0, z0) - cap.top / S.cos_dip - (cfg.surface_y or 0)
 	local T = cfg.terrain
 	local us = (top0 - T.h) / tan + T.scale * 0.3 * (fbm(w / T.scale, 0.5, 71) - 0.5) * 2      -- 陡崖頂線（跟 free_terrain 同一條）
-	local ur = us - RIV_OFF + 10 * (fbm(w / 70, 3.3, 97) - 0.5) * 2
+	local uf = us - FOOT_OFF + 10 * (fbm(w / 70, 3.3, 97) - 0.5) * 2                          -- 陡崖腳外的平地（水池的下限）
+	local foot = cfg.map_edge and cfg.map_edge.foot or 480
+	local ur = -foot + RIV_IN + 8 * (fbm(w / 90, 3.3, 97) - 0.5) * 2
 	local hw = 5 + 2 * fbm(w / 60, 7.7, 99)
-	return math.abs(u - ur), hw, w, u, us, ur
+	return math.abs(u - ur), hw, w, u, us, uf
 end
 local ponds_cache
 local function ponds(cfg)
@@ -941,10 +943,10 @@ local function ponds(cfg)
 				local wc = k * VS + 45 * (fbm(u / 110, k * 1.7, 93) - 0.5) * 2
 				local x, z = u * S.sin_dd + wc * S.cos_dd, u * S.cos_dd - wc * S.sin_dd
 				local R = 8 + 5 * vnoise(k * 1.9, u / 40, 101)
-				local _, rhw, _, uu, us, ur = river_at(cfg, x, z)
-				-- 只在溪谷切過陡崖的那一段（河的東岸到陡崖頂線往裡 90 m）
+				local _, rhw, _, uu, us, uf = river_at(cfg, x, z)
+				-- 只在溪谷切過陡崖的那一段（陡崖腳外的平地到陡崖頂線往裡 90 m）
 				local ok = n < 2 and u - last > 50 and math.abs(x) < lim - R and math.abs(z) < lim - R
-					and x * x + z * z > 130 * 130 and uu > ur + rhw + R + 15 and uu < us + 90
+					and x * x + z * z > 130 * 130 and uu > uf + rhw + R + 15 and uu < us + 90
 				if ok then
 					local c = base_raw(cfg, x, z)
 					local lo, hi = math.huge, -math.huge
