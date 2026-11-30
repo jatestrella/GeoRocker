@@ -135,7 +135,9 @@ function failure.compute_loads(g, p)
 		for lx = x1, x2 do
 			local i = 1 + lx + (ny - 1) * nx + lz * nx * ny
 			local w = weight_of[data[i]]
-			local lv = w and w * (1 + extra) or 0
+			local ex = extra
+			if w and p.surface_at then ex = math.max(0, p.surface_at(g.ox + lx, g.oz + lz) - 1 - ytop) end
+			local lv = w and w * (1 + ex) or 0
 			local rv = 0
 			local c0 = 1 + (lx - x1) + (lz - z1) * cs -- 本欄在緊湊陣列的底（ly = y1）
 			if ny - 1 <= y2 then

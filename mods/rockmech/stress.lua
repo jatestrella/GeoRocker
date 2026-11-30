@@ -778,6 +778,15 @@ function stress.cap_of(S)
 	end
 	return cap
 end
+-- 穿山地圖的山脊（terrain ridge,高度,半寬）：山脊線 z（沿 x 蜿蜒 ±60 m）、山脊高（0.7–1.0 × 高度）、半寬（0.85–1.15 × 半寬）；
+-- x = 0 前後 230 m 低下去成鞍部（0.6 × 高度，翻山道路從這裡過）
+function stress.ridge_crest(cfg, x)
+	local T = cfg.terrain
+	local zc = 60 * (fbm(x / 250, 0.5, 301) - 0.5) * 2
+	local Hc = T.h * (0.7 + 0.3 * smooth((fbm(x / 240, 1.5, 303) - 0.2) / 0.6))
+	Hc = Hc + (0.6 * T.h - Hc) * bump(x / 230)
+	return zc, Hc, T.scale * (0.85 + 0.3 * fbm(x / 350, 9.1, 311))
+end
 function stress.free_terrain(cfg, x, z)
 	local T = cfg.terrain
 	if T.height then local h = T.height(x, z); return h, h end      -- 真實地形（高程網格）
@@ -860,6 +869,20 @@ function stress.free_terrain(cfg, x, z)
 		local s = u % P
 		if s < ls then h = H * smooth(s / ls) else h = H * (1 - (s - ls) / ld) end
 		h = h * (0.75 + 0.25 * fbm(w / (T.scale * 2), u / (T.scale * 2), 73)) + 1.5 * (fbm(x / 9, z / 9, 75) - 0.5)
+	elseif T.mode == "ridge" then
+		-- 穿山地圖：一道東西向的山脊橫在地圖中間，隔開南北兩邊的谷地（stress.ridge_crest：山脊線、山脊高、半寬）。
+		-- 橫剖面 (1 + cos πs)/2，s = 離山脊線 ÷ 半寬；山腰有順著坡往下、稍微斜的支稜和溝，和中尺度的起伏（山腰最明顯，山脊、山腳沒有）
+		local zc, Hc, W = stress.ridge_crest(cfg, x)
+		local s = math.abs(z - zc) / W
+		local valley = 5 * smooth((fbm(x / 110, z / 110, 61) - 0.45) / 0.4)          -- 谷地的緩丘
+		h = valley
+		if s < 1 then
+			local side = z >= zc and 1 or 2
+			local spur = (fbm(x / 70 + s * 0.9, side * 5.3, 307) - 0.5) * 2
+			local mid = math.sin(math.pi * s) * (1 - 0.6 * bump(x / 260))      -- 鞍部一帶比較平順（翻山道路的之字形在這裡）
+			h = math.max(valley, Hc * (1 + math.cos(math.pi * s)) / 2 + mid * (0.10 * Hc * spur + 8 * (fbm(x / 35, z / 35, 313) - 0.5)))
+		end
+		return h + 1.5 * (fbm(x / 9, z / 9, 75) - 0.5), h
 	else
 		local n = fbm(x / T.scale, z / T.scale, 61)
 		h = H * smooth((n - 0.3) / 0.5) + 1.5 * (fbm(x / 9, z / 9, 75) - 0.5)
@@ -1064,6 +1087,14 @@ function stress.terrain_rise(cfg, x, z)
 	local t = tile_of(cfg, tx, tz)
 	local c = (z - tz * TILE) * TILE + (x - tx * TILE) + 1
 	return t.h[c], t.hill[c]
+end
+
+-- 天然地表（開挖前）的高程 y：公式地形的地表，沒有公式地形就是 surface_y。
+-- 應力計算往上讀到的岩柱還沒到頂（高山底下的隧道、還沒生成的山體）時，用這個當岩柱的頂
+function stress.natural_surface(cfg, x, z)
+	local y = cfg.surface_y or 0
+	if cfg.solo and stress.has_terrain(cfg) then y = y + (stress.terrain_rise(cfg, x, z) or 0) end     -- 教學伺服器照舊
+	return math.floor(y + 0.5)
 end
 
 -- 煤的品位（param2 1..255，煤佔的比例）：煤層中央最好，靠頂底板變差（夾雜質），再加緩慢的橫向變化

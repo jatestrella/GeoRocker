@@ -33,6 +33,7 @@ local SPECS = {
 	"assay_spec.lua",
 	"airflow_spec.lua",
 	"railline_spec.lua",
+	"passline_spec.lua",
 }
 
 for _, f in ipairs(SPECS) do

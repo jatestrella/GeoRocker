@@ -1472,7 +1472,10 @@ local function village_prepare(done, progress)
 			return (cfg.surface_y or 0) + rockmech.stress.terrain_rise(cfg, math.floor(x + 0.5), math.floor(z + 0.5))
 		end
 		-- 出生點 500 m 內最平的地點（有地圖邊緣的山就留在山腳內 100 m）
-		local vx, vz = V.site(ground, cfg.map_edge and math.min(500, cfg.map_edge.foot - 100) or 500)
+		local vs = cfg.village_site
+		local vx, vz
+		if vs then vx, vz = V.site(ground, 120, vs.x, vs.z)             -- 地圖指定小鎮在哪一帶（穿山地圖：北邊的谷地）
+		else vx, vz = V.site(ground, cfg.map_edge and math.min(500, cfg.map_edge.foot - 100) or 500) end
 		-- 單面山地形：主街沿地層走向（小鎮沿走向的谷地發展）；其他地形照起伏小的方向
 		local strike = cfg.terrain and cfg.terrain.mode == "cap" and cfg.strata and cfg.strata.dipdir_deg and (cfg.strata.dipdir_deg + 90) or nil
 		P = V.plan(ground, cfg.strata and cfg.strata.prov and cfg.strata.prov.seed or 0, vx, vz, strike)

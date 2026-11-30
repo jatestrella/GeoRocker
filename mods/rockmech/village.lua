@@ -133,8 +133,10 @@ end
 -- 選址（參考 Luanti 的 settlements／mg_villages：先找適合的地點，不硬把地形削平）：出生點 R m 內、每 40 m 一個候選，
 -- 看主街那條帶子（沿街 ±STREET_HALF、兩側 ±20 m 放街屋，每 8 m 取樣）高差最小的，東西向、南北向取比較平的；
 -- 離出生點遠一點扣一點分。V.plan 的主街也照沿線比較平的方向，兩邊一致
-function V.site(ground, R)
+-- cx, cz：找的範圍的中心（沒給：出生點）；分數加上離中心的距離
+function V.site(ground, R, cx, cz)
 	R = R or 500
+	cx, cz = cx or 0, cz or 0
 	local best, bx, bz
 	local function strip(x, z, ax)
 		local lo, hi = math.huge, -math.huge
@@ -144,13 +146,14 @@ function V.site(ground, R)
 		end end
 		return hi - lo
 	end
-	for x = -R, R, 40 do for z = -R, R, 40 do
-		if x * x + z * z <= R * R then
-			local score = math.min(strip(x, z, true), strip(x, z, false)) + math.sqrt(x * x + z * z) / 100
+	for dx = -R, R, 40 do for dz = -R, R, 40 do
+		if dx * dx + dz * dz <= R * R then
+			local x, z = cx + dx, cz + dz
+			local score = math.min(strip(x, z, true), strip(x, z, false)) + math.sqrt(dx * dx + dz * dz) / 100
 			if not best or score < best then best, bx, bz = score, x, z end
 		end
 	end end
-	return bx or 0, bz or 0
+	return bx or cx, bz or cz
 end
 
 -- strike：地層走向的方位角（度），有的話主街沿走向（小鎮沿著走向的谷地發展）

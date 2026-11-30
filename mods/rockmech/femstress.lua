@@ -33,6 +33,8 @@ end
 
 -- 開挖前的地表：surface_y（挖掉的算回去，開挖才會放出應力）。生成時就有的露天坑是天然地形、已經平衡，
 -- 坑裡的地表是坑的地面，否則一解就等於整個坑同時開挖
+local has_terrain = cfg.solo and rockmech.stress.has_terrain(cfg)        -- 單機版：岩柱讀不到頂時用公式地形
+local natural_surface = rockmech.stress.natural_surface
 local function natural_top(x, z)
 	local surface = cfg.surface_y or 0
 	local h = cfg.open_pit and rockmech.stress.pit_surface(cfg.open_pit, surface, x, z)
@@ -101,13 +103,20 @@ local function make_coarse(pos)
 				break
 			end
 		end
+		-- 岩柱到讀進來的頂還沒完（高山底下、山體還沒生成）：天然地表當頂，還沒生成的格在它底下都算岩石
+		local usurf = surf
+		local tc = data[col + (g.ny - 1) * sy]
+		if has_terrain and (bonded[tc] or tc == ignore) then
+			top = math.max(top, natural_surface(cfg, a.x + cx, a.z + cz))
+			usurf = math.max(surf, top)
+		end
 		local ktop = math.floor((top - a.y) / C)
 		for y = 0, n - 1 do
 			local c = 1 + x + y * n + z * n * n
 			local count, loose, nsoil = 0, 0, 0
 			for dz = 0, C - 1 do for dy = 0, C - 1 do
 				local row = base + C * x + (C * y + dy) * sy + (C * z + dz) * sz
-				local under = a.y + C * y + dy <= surf
+				local under = a.y + C * y + dy <= usurf
 				for dx = 0, C - 1 do
 					local id = data[row + dx]
 					if bonded[id] or (under and id == ignore) then
@@ -369,6 +378,10 @@ local function make_job(pos)
 				top = math.max(top, g.oy + ly)
 				break
 			end
+		end
+		local tc = g.data[1 + gx + (g.ny - 1) * gsy + gz * gsz]
+		if has_terrain and (g.bonded_of[tc] or tc == core.CONTENT_IGNORE) then
+			top = math.max(top, natural_surface(cfg, a.x + x, a.z + z))      -- 岩柱讀到頂還沒完：天然地表當頂
 		end
 		-- 開挖前的表土厚度 (m)：岩石頂上面連續的表土，挖掉的（記成開挖）算回去
 		local soil_m = 0

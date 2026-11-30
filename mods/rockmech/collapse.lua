@@ -764,7 +764,7 @@ function collapse.initial_stress(pos, lith)
     end
     vm:close()
     local extra = 0
-    if cont then extra = math.max(0, cfg.surface_y - (pos.y + n)) end
+    if cont then extra = math.max(0, stress.natural_surface(cfg, pos.x, pos.z) - (pos.y + n)) end
     local sv, h = stress.overburden(column, n, lith.gamma, extra)
     local st = stress.initial_from(cfg, sv, h)
     st.top_y = pos.y + h
@@ -847,6 +847,8 @@ function collapse.failure_params(detail)
             daylight = wcfg.daylight, wedge = wcfg.wedge, lat_cos = math.cos(math.rad(wcfg.lateral_limit))} or nil,
         joints_at = joints_at,
         surface_y = cfg.surface_y, k0 = cfg.k0, lithologies = cfg.lithologies,
+        -- 岩柱讀到網格頂還沒到頂：天然地表（公式地形）當頂
+        surface_at = cfg.solo and stress.has_terrain(cfg) and function(x, z) return stress.natural_surface(cfg, x, z) end or nil,
         window = fcfg.window,
         rock = rock,
         rubble_k = 1 - math.sin(math.rad(cfg.slope.phi_r)), rubble_gamma = fcfg.gamma_other,

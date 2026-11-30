@@ -927,6 +927,12 @@ function config.load(get, opts)
 	-- rockmech_haul_rain：下雨時路程變長的比例（降雨程度 1 時 × (1 + 這個)）；rockmech_haul_fee：每趟的運費（外包司機、油錢）
 	local hgx, hgz = (get("rockmech_haul_gate") or ""):match("^%s*(%-?[%d%.]+)%s*,%s*(%-?[%d%.]+)%s*$")
 	if hgx then cfg.haul_gate = {x = math.floor(tonumber(hgx) + 0.5), z = math.floor(tonumber(hgz) + 0.5)} end
+	-- 小鎮在哪一帶 rockmech_village_site = x,z：在這附近 120 m 內找最平的地方（沒寫：出生點 500 m 內）
+	local vsx, vsz = (get("rockmech_village_site") or ""):match("^%s*(%-?[%d%.]+)%s*,%s*(%-?[%d%.]+)%s*$")
+	if vsx then cfg.village_site = {x = tonumber(vsx), z = tonumber(vsz)} end
+	-- 翻山道路（passroad.lua，terrain ridge）：rockmech_pass_road = 鞍部的 x,南邊的終點 z：小鎮 → 之字形爬上鞍部 → 南邊谷地
+	local prx, prz = (get("rockmech_pass_road") or ""):match("^%s*(%-?[%d%.]+)%s*,%s*(%-?[%d%.]+)%s*$")
+	if prx then cfg.pass_road = {x = tonumber(prx), south = tonumber(prz)} end
 	cfg.plants = {}
 	for item in (get("rockmech_power_plants") or ""):gmatch("[^;]+") do
 		local name, trip, rate = item:match("^%s*(.-)%s*:%s*([%d%.]+)%s*:%s*([%d%.]+)%s*$")
