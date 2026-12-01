@@ -808,11 +808,43 @@ local function may(pos, name)
 end
 local level_of = rockmech.slurry_level
 local CASING = "rockmech:borehole"
--- 出水口對著收水的設施（拌合廠的水箱，batching.lua）：rockmech.water_sinks[方塊名](pos, 級數) → 收了幾級
-local function to_sink(out, n)
-	local f = rockmech.water_sinks and rockmech.water_sinks[core.get_node(out).name]
-	if not f then return nil end
-	return f(out, n)
+-- 出水口對著收水的設施（拌合廠的水箱，batching.lua）：rockmech.water_sinks[方塊名](pos, 級數) → 收了幾級。
+-- 出水口接水管：沿水管找收水的設施（rockmech.water_pipe_sink，slurrytank.lua；只送清水）。找到的位置記在抽水機上，3 秒重找一次（水管被拆掉）
+-- 回傳 收了幾級（nil = 出水口不是收水的地方，照舊流出來）、收不了的原因、水管長度
+local PIPE_RECHECK = 3
+local function to_sink(out, n, comp, pump)
+	local name = core.get_node(out).name
+	local sinks = rockmech.water_sinks or {}
+	local f = sinks[name]
+	if f then return f(out, n) end
+	if name ~= "rockmech:water_pipe" and name ~= "rockmech:water_booster" then return nil end
+	if comp ~= WATER then return 0, S("The water pipe only takes clean water") end
+	local meta = core.get_meta(pump)
+	local now = core.get_gametime()
+	local sp = core.string_to_pos(meta:get_string("pipe_sink"))
+	local len = meta:get_int("pipe_len")
+	if not (sp and sinks[core.get_node(sp).name]) or now - meta:get_int("pipe_t") >= PIPE_RECHECK then
+		local far
+		sp, len = nil, 0
+		if rockmech.water_pipe_sink then sp, len = rockmech.water_pipe_sink(out) end
+		if not sp then far, len = len, 0 end
+		meta:set_string("pipe_sink", sp and core.pos_to_string(sp) or "")
+		meta:set_int("pipe_len", len or 0)
+		meta:set_int("pipe_far", far and 1 or 0)
+		meta:set_int("pipe_t", now)
+	end
+	if not sp then
+		if meta:get_int("pipe_far") == 1 then return 0, S("The pipe is too long: put a booster pump every @1 m", 100) end
+		return 0, S("The water pipe is not connected to a batching plant")
+	end
+	local got = sinks[core.get_node(sp).name](sp, n)
+	return got, got < n and S("The tank it pumps into is full") or nil, len
+end
+-- 抽水中的說明：接水管的話加上送到哪、水管多長
+local function pumping(rate, len)
+	local t = S("Pumping @1 m³/h", math.floor(rate + 0.5))
+	if len and len > 0 then t = t .. "\n" .. S("Into the batching plant through @1 m of pipe", len) end
+	return t
 end
 -- 抽水機底下是往下鑽的岩芯孔套管：孔底那一格的 y
 local function well_bottom(pos)
@@ -826,13 +858,13 @@ local function well_tick(pos, bot, out)
 	local a = meta:get_float("well_acc") + m3 * NL
 	local n = math.floor(a)
 	if n > 0 then
-		local sunk = to_sink(out, n)
+		local sunk, why = to_sink(out, n, WATER, pos)
 		if rockmech.liquid_drains[core.get_node(out).name] then a = a - n          -- 後面接著排水溝：直接排掉
 		elseif sunk then
-			if sunk < n then                            -- 水箱滿了：井停下來
+			if sunk < n then                            -- 水箱滿了、水管沒接到：井停下來
 				rockmech.groundwater_well(pos.x, pos.z, nil)
 				meta:set_float("well_acc", 0)
-				pump_info(pos, S("The tank it pumps into is full"))
+				pump_info(pos, why or S("The tank it pumps into is full"))
 				return
 			end
 			a = a - n
@@ -849,7 +881,7 @@ local function well_tick(pos, bot, out)
 		end
 	end
 	meta:set_float("well_acc", a)
-	if (rate or 0) > 0 then pump_info(pos, S("Well") .. ": " .. S("Pumping @1 m³/h", math.floor(rate * 3600 + 0.5)))
+	if (rate or 0) > 0 then pump_info(pos, S("Well") .. ": " .. pumping(rate * 3600, (core.get_node(out).name == "rockmech:water_pipe" or core.get_node(out).name == "rockmech:water_booster") and meta:get_int("pipe_len")))
 	else pump_info(pos, S("No water in reach")) end
 end
 local function pump_tick(pos)
@@ -876,10 +908,10 @@ local function pump_tick(pos)
 		pump_info(pos, S("Pumping @1 m³/h", math.floor(took / NL * 3600 + 0.5)))
 		return
 	end
-	local sunk = to_sink(out, took)
-	if sunk then                                    -- 打進拌合廠的水箱；滿了放回去
+	local sunk, why, len = to_sink(out, took, c, pos)
+	if sunk then                                    -- 打進拌合廠的水箱；滿了、水管沒接到就放回去
 		if sunk < took then rockmech.slurry_add_up(intake, took - sunk, nil, c) end
-		pump_info(pos, sunk > 0 and S("Pumping @1 m³/h", math.floor(sunk / NL * 3600 + 0.5)) or S("The tank it pumps into is full"))
+		pump_info(pos, sunk > 0 and pumping(sunk / NL * 3600, len) or why or S("The tank it pumps into is full"))
 		return
 	end
 	local left = rockmech.slurry_add_up(out, took, nil, c)

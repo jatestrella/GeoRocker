@@ -28,6 +28,8 @@ local L, H3 = 6, 3            -- 儲槽長、高（格；寬 3）
 local NET_MAX = 400           -- 管線最多找幾格
 local OFF_DEFAULT = 0.5
 local WPIPE = "rockmech:water_pipe"
+local BOOSTER = "rockmech:water_booster"   -- 加壓馬達：抽水機的水管每 PUMP_SEG 格要接一台
+local PUMP_SEG = 100          -- 抽水機、加壓馬達後面最多幾格水管
 local HYDRANT = "rockmech:water_hydrant"
 local BENTONITE = "rockmech:bentonite"
 local mix                     -- 拿皂土右鍵儲槽：從給水栓接水調漿（下面「自來水、皂土」）
@@ -582,7 +584,7 @@ do
 	local r = 0.09
 	local lo, hi = -0.5, -0.5 + 2 * r + 0.04
 	core.register_node(WPIPE, {
-		description = S("Water pipe\nConnects the town water supply to slurry tanks and batching plants"),
+		description = S("Water pipe\nConnects the town water supply to slurry tanks and batching plants") .. "\n" .. S("A water pump's outlet can feed it too: pit water goes to the batching plant"),
 		short_description = S("Water pipe"),
 		drawtype = "nodebox",
 		paramtype = "light",
@@ -598,7 +600,7 @@ do
 			connect_right = {r, lo, -r, 0.5, hi, r},
 			connect_top = {-r, lo, -r, r, 0.5, r},
 		},
-		connects_to = {WPIPE, TANK, HYDRANT, "rockmech:batch_tower", "rockmech:batch_silo"},
+		connects_to = {WPIPE, BOOSTER, TANK, HYDRANT, "rockmech:batch_tower", "rockmech:batch_silo", "rockmech:water_pump"},
 		is_ground_content = false,
 		walkable = false,
 		groups = {cracky = 3, rockmech_by_hand = 1, not_in_creative_inventory = 1},
@@ -647,12 +649,73 @@ local function hydrant_of(c)
 				seen[h] = true
 				local name = core.get_node(n).name
 				if name == HYDRANT then return n end
-				if name == WPIPE then queue[#queue + 1] = n end
+				if name == WPIPE or name == BOOSTER then queue[#queue + 1] = n end
 			end
 		end
 	end
 end
 rockmech.water_hydrant_of = hydrant_of
+
+-- 抽水機的出水口接水管（groundwater.lua）：從 start（出水口那一格）沿水管找收水的設施（rockmech.water_sinks，拌合廠）。
+-- 抽水機、每台加壓馬達後面最多 PUMP_SEG 格水管，再遠要接加壓馬達。
+-- 回傳 設施那一格、水管總長（格）；沒接到回傳 nil、是不是因為水管太長
+rockmech.water_pipe_sink = function(start)
+	local sinks = rockmech.water_sinks or {}
+	local d0 = core.get_node(start).name == BOOSTER and 0 or 1
+	local seen = {[core.hash_node_position(start)] = true}
+	local queue, seg, tot = {start}, {d0}, {1}
+	local i, far = 1, false
+	while queue[i] and #queue < NET_MAX * 10 do
+		local q, sq, tq = queue[i], seg[i], tot[i]; i = i + 1
+		for _, d in ipairs(NB6) do
+			local n = {x = q.x + d[1], y = q.y + d[2], z = q.z + d[3]}
+			local h = core.hash_node_position(n)
+			if not seen[h] then
+				local name = core.get_node(n).name
+				if sinks[name] then return n, tq end
+				if name == BOOSTER then
+					seen[h] = true
+					queue[#queue + 1] = n; seg[#seg + 1] = 0; tot[#tot + 1] = tq + 1
+				elseif name == WPIPE then
+					if sq < PUMP_SEG then
+						seen[h] = true
+						queue[#queue + 1] = n; seg[#seg + 1] = sq + 1; tot[#tot + 1] = tq + 1
+					else far = true end
+				end
+			end
+		end
+	end
+	return nil, far
+end
+
+-- 加壓馬達：接在抽水機的水管中間，後面可以再接 PUMP_SEG 格
+do
+	local r = 0.09
+	local lo, hi = -0.5, -0.5 + 2 * r + 0.04
+	core.register_node(BOOSTER, {
+		description = S("Booster pump\nPut it in a water pump's pipe line: a pump pushes water through at most @1 m of pipe, each booster another @2 m", PUMP_SEG, PUMP_SEG),
+		short_description = S("Booster pump"),
+		drawtype = "nodebox",
+		paramtype = "light",
+		tiles = {"[fill:16x16:#3f73a8^[fill:10x10:3,3:#2a4e78", "[fill:16x16:#3a3f44", "[fill:16x16:#4a80b8^[fill:16x2:0,7:#2a4e78"},
+		node_box = {
+			type = "connected",
+			fixed = {
+				{-0.3, -0.5, -0.3, 0.3, -0.05, 0.3},          -- 馬達
+				{-0.18, -0.05, -0.18, 0.18, 0.08, 0.18},      -- 上蓋
+			},
+			connect_front = {-r, lo, -0.5, r, hi, -r},
+			connect_back = {-r, lo, r, r, hi, 0.5},
+			connect_left = {-0.5, lo, -r, -r, hi, r},
+			connect_right = {r, lo, -r, 0.5, hi, r},
+		},
+		selection_box = {type = "fixed", fixed = {-0.3, -0.5, -0.3, 0.3, 0.08, 0.3}},
+		collision_box = {type = "fixed", fixed = {-0.3, -0.5, -0.3, 0.3, 0.08, 0.3}},
+		connects_to = {WPIPE, BOOSTER, "rockmech:water_pump"},
+		is_ground_content = false,
+		groups = {cracky = 2, not_in_creative_inventory = 1},
+	})
+end
 
 mix = function(pos, clicker, itemstack)
 	local c = tank_of(pos)

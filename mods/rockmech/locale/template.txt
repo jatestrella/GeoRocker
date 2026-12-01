@@ -630,6 +630,13 @@ This is already sprayed to @1 layers (or the space in front of the rock face is 
 Drain@nWater that flows into it or onto it is carried away=
 The tank it pumps into is full=
 Outlet blocked=
+The water pipe only takes clean water=
+The water pipe is not connected to a batching plant=
+Into the batching plant through @1 m of pipe=
+The pipe is too long: put a booster pump every @1 m=
+Booster pump=
+Booster pump@nPut it in a water pump's pipe line: a pump pushes water through at most @1 m of pipe, each booster another @2 m=
+A water pump's outlet can feed it too: pit water goes to the batching plant=
 Well=
 Pumping @1 m³/h=
 No water in reach=
