@@ -843,7 +843,7 @@ function config.load(get, opts)
 	--   rockmech_strata_var = 變化比例,尺度（每層厚度 × (1 ± 比例)，沿層面緩慢變化；薄的會尖滅）
 	--   多個地質區：第 k 區（k ≥ 2）的設定名稱後面加 _k（rockmech_strata_2、rockmech_strata_attitude_2…），
 	--   rockmech_faults = 法線方位,距離:寬度,距離:寬度,…（由近到遠；斷層 k 是第 k 區和第 k+1 區的界線）；
-	--   每條可以再加 :傾角:長度:中心（距離:寬度:傾角:長度:中心，見下面）
+	--   每條可以再加 :傾角（距離:寬度:傾角）；寬度可以寫 最窄~最寬（沿走向漸變），見下面
 	local function parse_strata(sfx)
 		local st = get("rockmech_strata" .. sfx)
 		if not (st and st ~= "") then return nil end
@@ -976,18 +976,23 @@ function config.load(get, opts)
 		local az = tonumber(tostring(fl):match("^%s*(%-?[%d.]+)"))
 		local F = {}
 		for item in tostring(fl):gmatch("[^,]+") do
-			-- 距離:寬[:傾角[:長度[:中心]]]：傾角正 = 往法線方向傾、負 = 往反方向（沒給、90 = 直立）；
-			-- 長度：斷層帶（角礫岩）沿走向多長、中心在沿走向的哪裡（stress.lua 的 domain_of）
+			-- 距離:寬[:傾角]：傾角正 = 往法線方向傾、負 = 往反方向（沒給、90 = 直立）；
+			-- 寬寫成 最窄~最寬：斷層帶厚度沿走向漸變（stress.lua 的 domain_of）
 			local p = {}
-			for v in item:gmatch("[^:]+") do p[#p + 1] = tonumber(v) end
-			if item:find(":") and p[1] and p[2] then
-				local f = {d = p[1], w = p[2]}
-				local dip = p[3]
+			for v in item:gmatch("[^:]+") do p[#p + 1] = v end
+			local d = tonumber(p[1] or "")
+			local w1, w2 = (p[2] or ""):match("^%s*([%d.]+)%s*~%s*([%d.]+)%s*$")
+			w1 = tonumber(w1 or p[2] or "")
+			w2 = tonumber(w2 or "") or w1
+			if item:find(":") and d and w1 then
+				local f = {d = d, w = w1, w2 = w2}
+				local dip = tonumber(p[3] or "")
 				if dip and math.abs(dip) > 1 and math.abs(dip) < 89.5 then
 					local r = math.rad(math.abs(dip))
-					f.cot, f.sgn, f.w = 1 / math.tan(r), dip > 0 and 1 or -1, p[2] / math.sin(r)      -- 寬照水平量
+					f.cot, f.sgn, f.w, f.w2 = 1 / math.tan(r), dip > 0 and 1 or -1, w1 / math.sin(r), w2 / math.sin(r)   -- 寬照水平量
 				end
-				if p[4] and p[4] > 0 then f.L, f.c = p[4], p[5] or 0 end
+				if f.w2 == f.w then f.w2 = nil end
+				f.seed = #F + 1
 				F[#F + 1] = f
 			end
 		end

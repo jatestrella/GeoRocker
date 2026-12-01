@@ -495,7 +495,7 @@ function M.register_command()
 				local function name(k) local L = rockmech.cfg.lithologies[k]; return L and S(L.description) or k end
 				local faults = {}
 				for item in g("faults"):gmatch("[^,]+") do
-					local d, w = item:match("^%s*(%-?[%d.]+)%s*:%s*([%d.]+)")
+					local d, w = item:match("^%s*(%-?[%d.]+)%s*:%s*([%d.~]+)")
 					if d then faults[#faults + 1] = {d, w} end
 				end
 				local blocks = g("fault_blocks") ~= "-"

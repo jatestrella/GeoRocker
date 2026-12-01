@@ -290,8 +290,7 @@ end
 -- 多個地質區（S.faults，地圖產生器選了兩種以上的礦）：幾條平行的斷層把地圖切成幾區，每區一套柱狀圖（S.domains[k]，
 -- 第 1 區就是 S 自己）。斷層 k 在 y = 0 的地方沿法線方向 d 公尺、斷層帶寬 w（垂直斷層面量）：帶裡是斷層角礫岩（S.faults.lith）。
 --   傾角（f.cot = cot 傾角、f.sgn = 往法線 ± 方向傾）：越深斷層面往傾向移 cot·深度；沒給就是直立。
---   長度（f.L、中心 f.c：沿走向的座標 t = x·nz − z·nx）：斷層帶（角礫岩）只在這一段，兩頭 30 % 漸窄到 0；
---   段外沒有角礫岩，兩區直接接觸（岩性界線照樣在斷層面上）。
+--   厚度漸變（f.w2）：斷層帶寬沿走向（t = x·nz − z·nx）在 w 和 w2 之間慢慢變（約 200 m 一個起伏），斷層面在帶中央。
 -- 回傳 (x, y, z) 的柱狀圖；在斷層帶裡回傳 nil。y 沒給 = 0（同一欄只看一個區的地方：地形、地圖產生器的欄快取）
 local block_of
 local function domain_of(S, x, z, y)
@@ -302,9 +301,9 @@ local function domain_of(S, x, z, y)
 	for k, f in ipairs(F) do
 		local d, w = f.d, f.w
 		if f.cot and y then d = d - y * f.cot * f.sgn end
-		if f.L then
+		if f.w2 then
 			local t = x * F.nz - z * F.nx
-			w = w * smooth((f.L / 2 - math.abs(t - f.c)) / (0.3 * f.L / 2))
+			w = w + (f.w2 - w) * vnoise(t / 200, 0, 61 + (f.seed or k) * 7)
 		end
 		if s < d - w / 2 then return S.domains[k] end
 		if w > 0 and s <= d + w / 2 then return nil end
