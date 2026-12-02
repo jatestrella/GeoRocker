@@ -8,6 +8,7 @@
 # of that branch, and if it is new downloads only the game (a few MB), never the engine.
 # Keeps worlds\ (saves) and minetest.conf (settings). The old game folder is kept as games\georocker_backup.
 # Lives inside the game folder, so the updater updates itself too.
+# Version number: game.conf `version = x.y.z` (bumped on every release); shown before and after the update.
 
 param([string]$Root = "")
 
@@ -34,6 +35,24 @@ function Save-Conf {
 	[System.IO.File]::WriteAllLines($conf, $lines)
 }
 
+# Version number from a game.conf text (version = x.y.z); "" if none
+function Version-Of($text) {
+	foreach ($l in ($text -split "`n")) { if ($l -match '^\s*version\s*=\s*(\S+)') { return $matches[1] } }
+	return ""
+}
+# "v0.3.0 (1d2e868, 2026-12-01)"; on main: "v0.3.0 main (...)"
+function Label($v, $id, $when) {
+	$t = if ($v) { "v" + $v } else { (T '\u7248\u672c\u672a\u77e5') }
+	if ($set.branch -ne "release") { $t = $t + " " + $set.branch }
+	$extra = @()
+	if ($id) { $extra += $id.Substring(0, [Math]::Min(7, $id.Length)) }
+	if ($when) { $extra += ([datetime]$when).ToLocalTime().ToString("yyyy-MM-dd") }
+	if ($extra.Count -gt 0) { $t = $t + " (" + ($extra -join ", ") + ")" }
+	return $t
+}
+$curConf = Join-Path $game "game.conf"
+$cur = if (Test-Path $curConf) { Version-Of ([System.IO.File]::ReadAllText($curConf)) } else { "" }
+
 if (Test-Path (Join-Path $game ".git")) { Say (T '\u904a\u6232\u8cc7\u6599\u593e\u662f git \u7248\u672c\uff0c\u8acb\u6539\u7528 git pull \u66f4\u65b0') "Yellow"; exit 1 }
 
 # The game must not be running from this package
@@ -50,15 +69,23 @@ try {
 }
 $sha = $info.sha
 $when = $info.commit.committer.date
+# The new version number: game.conf of that commit (small file; if it fails, just no number)
+$new = ""
+try {
+	$new = Version-Of (Invoke-RestMethod -UseBasicParsing -Headers @{ "User-Agent" = "georocker-updater" } `
+		-Uri ("https://raw.githubusercontent.com/{0}/{1}/game.conf" -f $Repo, $sha))
+} catch { $new = "" }
+Say ((T '\u76ee\u524d\u7248\u672c\uff1a') + (Label $cur $set.installed ""))
 if ($sha -and $sha -eq $set.installed -and (Test-Path (Join-Path $game "game.conf"))) {
-	Say ((T '\u5df2\u7d93\u662f\u6700\u65b0\u7248\u4e86') + "  (" + $sha.Substring(0, 7) + ", " + $when + ")") "Green"; exit 0
+	Say ((T '\u5df2\u7d93\u662f\u6700\u65b0\u7248\u4e86') + "  " + (Label $new $sha $when)) "Green"; exit 0
 }
+Say ((T '\u6700\u65b0\u7248\u672c\uff1a') + (Label $new $sha $when))
 
 $tmp = Join-Path ([System.IO.Path]::GetTempPath()) "georocker_update"
 if (Test-Path $tmp) { Remove-Item $tmp -Recurse -Force }
 New-Item -ItemType Directory -Force $tmp | Out-Null
 $zip = Join-Path $tmp "game.zip"
-Say ((T '\u4e0b\u8f09\u65b0\u7248\u672c\u2026') + "  (" + $sha.Substring(0, 7) + ", " + $when + ")")
+Say (T '\u4e0b\u8f09\u65b0\u7248\u672c\u2026')
 try {
 	$ProgressPreference = "SilentlyContinue"      # the progress bar makes Invoke-WebRequest very slow on PowerShell 5
 	Invoke-WebRequest -UseBasicParsing -Uri ("https://codeload.github.com/{0}/zip/{1}" -f $Repo, $sha) -OutFile $zip
@@ -111,5 +138,7 @@ try {
 $set.installed = $sha
 Save-Conf
 Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
-Say (T '\u66f4\u65b0\u5b8c\u6210\uff01\u5b58\u6a94\u548c\u8a2d\u5b9a\u90fd\u6c92\u6709\u52d5\u3002') "Green"
+$got = Version-Of ([System.IO.File]::ReadAllText((Join-Path $game "game.conf")))
+Say ((T '\u66f4\u65b0\u5b8c\u6210\uff01\u73fe\u5728\u662f ') + (Label $got $sha $when)) "Green"
+Say (T '\u5b58\u6a94\u548c\u8a2d\u5b9a\u90fd\u6c92\u6709\u52d5\u3002') "Green"
 exit 0
