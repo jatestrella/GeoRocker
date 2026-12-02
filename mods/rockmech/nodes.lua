@@ -628,6 +628,32 @@ core.register_lbm({
 	end,
 })
 
+-- 柏油路面（單機版的公路：翻山道路、往電廠的道路、小鎮街道；shaftroad.lua、village.lua 鋪）：
+-- 跟碎石一樣分 RUBBLE_LEVELS 級高度（坡道才平順），但不是碎石：不會有車轍、不會被壓實、不會流動，
+-- 挖土機、推土機挖不動，玩家用手工具拆；是建築（is_ground_content = false），底下掏空也不會掉
+rockmech.pave_level = {}      -- node 名稱 → 級數
+rockmech.ASPHALT = rockmech.modname .. ":asphalt"
+for k = 1, rockmech.RUBBLE_LEVELS do
+	local full = k >= rockmech.RUBBLE_LEVELS
+	local name = full and rockmech.ASPHALT or (rockmech.ASPHALT .. "_l" .. k)
+	core.register_node(name, {
+		description = S("Asphalt pavement"),
+		tiles = {"rockmech_asphalt.png"},
+		drawtype = full and "normal" or "nodebox",
+		paramtype = full and nil or "light",
+		node_box = not full and {type = "fixed", fixed = {-0.5, -0.5, -0.5, 0.5, -0.5 + k / rockmech.RUBBLE_LEVELS, 0.5}} or nil,
+		groups = {cracky = 1, rockmech_paved = 1, not_in_creative_inventory = 1},
+		is_ground_content = false,
+		sounds = sounds,
+		drop = "",
+	})
+	rockmech.pave_level[name] = k
+end
+function rockmech.asphalt_with_level(k)
+	if k >= rockmech.RUBBLE_LEVELS then return rockmech.ASPHALT end
+	return rockmech.ASPHALT .. "_l" .. math.max(1, k)
+end
+
 -- 某個岩石 node 破碎後變成哪種碎石（碎石本身不變；不滿格的碎石回傳其滿格種類）
 function rockmech.rubble_for(nodename)
 	if rockmech.is_rubble(nodename) then return rockmech.rubble_base[nodename] or nodename end

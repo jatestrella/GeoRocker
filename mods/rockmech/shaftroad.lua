@@ -12,7 +12,7 @@ local GRADE = 0.12
 local CELL = 5
 local PAD = 58              -- 營地平台（半徑 60 m）裡面不鋪
 local NLEV = rockmech.RUBBLE_LEVELS
-local P2 = 200             -- 大理岩碎石的品位（跟豎井填料一樣）
+local P2 = 0               -- 路基碎石的品位（一般碎石，廢石）
 
 -- 路面的參考地面：真實地形用沒切成階的高程（採場的階之間沒有坡道，照階算會找不到路、或墊出高牆）
 local function surface(x, z)
@@ -207,7 +207,8 @@ local function natural(name)
 end
 local function is_air(name) return name == "air" or core.get_item_group(name, "water") > 0 end
 
-local function pave(c)
+-- asphalt：路面最上面一格鋪柏油（公路）；否則壓實碎石（礦區道路）。路基都是壓實的一般碎石
+local function pave(c, asphalt)
 	local S = c.y
 	local yb = math.ceil(S) - 1
 	local k = math.floor((S - yb) * NLEV + 0.5)
@@ -216,11 +217,15 @@ local function pave(c)
 	for y = yb - 2, yb + 8 do
 		if not natural(core.get_node({x = c.x, y = y, z = c.z}).name) then return false end
 	end
-	local base = rockmech.rubble_for("rockmech:marble")
+	local base = rockmech.RUBBLE
 	local full = {name = rockmech.compact_of[rockmech.rubble_with_level(base, NLEV, P2)], param2 = P2}
-	local top = {name = rockmech.compact_of[rockmech.rubble_with_level(base, k, P2)] or full.name, param2 = P2}
-	core.swap_node({x = c.x, y = yb, z = c.z}, top)
-	rockmech.assay.set({x = c.x, y = yb, z = c.z}, top.name, rockmech.assay.new(P2))
+	if asphalt then
+		core.swap_node({x = c.x, y = yb, z = c.z}, {name = rockmech.asphalt_with_level(k)})
+	else
+		local top = {name = rockmech.compact_of[rockmech.rubble_with_level(base, k, P2)] or full.name, param2 = P2}
+		core.swap_node({x = c.x, y = yb, z = c.z}, top)
+		rockmech.assay.set({x = c.x, y = yb, z = c.z}, top.name, rockmech.assay.new(P2))
+	end
 	-- 往下填到實心
 	for y = yb - 1, yb - 15, -1 do
 		local p = {x = c.x, y = y, z = c.z}
@@ -249,8 +254,8 @@ local function pave(c)
 	end
 end
 
--- 鋪 stamp 出來的路面格：按 80 m 一塊分組，一塊一塊載入後鋪；label：記錄用的名稱；done：鋪完呼叫
-local function pave_cells(cells, label, done)
+-- 鋪 stamp 出來的路面格：按 80 m 一塊分組，一塊一塊載入後鋪；label：記錄用的名稱；done：鋪完呼叫；asphalt：鋪柏油（公路）
+local function pave_cells(cells, label, done, asphalt)
 	-- 按 80 m 一塊分組，一塊一塊載入後鋪
 	local tiles, order = {}, {}
 	for _, c in pairs(cells) do
@@ -286,7 +291,7 @@ local function pave_cells(cells, label, done)
 			if rem > 0 then return end
 			local C = rockmech.collapse
 			C.quiet = C.quiet + 1
-			local ok, err = pcall(function() for _, c in ipairs(t.cells) do if pave(c) == false then skipped = skipped + 1 end end end)
+			local ok, err = pcall(function() for _, c in ipairs(t.cells) do if pave(c, asphalt) == false then skipped = skipped + 1 end end end)
 			C.quiet = C.quiet - 1
 			if not ok then core.log("error", "[rockmech] " .. label .. "：" .. tostring(err)) end
 			core.after(0, next_tile)

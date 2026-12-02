@@ -565,7 +565,7 @@ local function ground_top(x, y_from, z, depth)
 		local n = core.get_node({x = xi, y = y, z = zi}).name
 		local nd = core.registered_nodes[n]
 		if n ~= "air" and (not nd or nd.walkable ~= false) then
-			local k = rockmech.rubble_level[n] or rockmech.road_level[n]
+			local k = rockmech.rubble_level[n] or rockmech.road_level[n] or rockmech.pave_level[n]
 			return k and (y - 0.5 + k / NLEV) or (y + 0.5)
 		end
 	end
@@ -996,7 +996,7 @@ local function slide_step(self, pos, def, dtime)
 	return v * self.slide_x, v * self.slide_z
 end
 
--- 噴凝土路面：車底三個位置（中央、左右輪跡）有兩個踩在噴凝土上就加速
+-- 鋪面（噴凝土、柏油）：車底三個位置（中央、左右輪跡）有兩個踩在鋪面上就加速
 local function on_shotcrete(pos, def, dir)
 	local gy = math.floor(pos.y - def.half + 0.5)
 	local lat = def.lat or {-0.5, 0.5}
@@ -1004,7 +1004,8 @@ local function on_shotcrete(pos, def, dir)
 	for _, l in ipairs({0, lat[1], lat[#lat]}) do
 		local x, z = math.floor(pos.x + dir.z * l + 0.5), math.floor(pos.z - dir.x * l + 0.5)
 		for y = gy, gy - 1, -1 do
-			if core.get_item_group(core.get_node({x = x, y = y, z = z}).name, "shotcrete") > 0 then n = n + 1; break end
+			local nn = core.get_node({x = x, y = y, z = z}).name
+			if core.get_item_group(nn, "shotcrete") > 0 or rockmech.pave_level[nn] then n = n + 1; break end
 		end
 	end
 	return n >= 2
@@ -1151,7 +1152,7 @@ end
 V.gross_mass = gross_mass
 
 -- 滾動阻力 RR（總重的幾 %）：兩條輪跡底下的路面，加上車轍深度（每 cm 加 rr.rut_cm，經驗值 0.6 %/cm）。
--- 噴凝土 rr.paved、壓實碎石・整過的路・岩盤 rr.firm、鬆碎石・土 rr.loose。車轍深度 = 輪跡比兩側（內、外）低多少，最多算 RUT_MAX m
+-- 噴凝土、柏油 rr.paved、壓實碎石・整過的路・岩盤 rr.firm、鬆碎石・土 rr.loose。車轍深度 = 輪跡比兩側（內、外）低多少，最多算 RUT_MAX m
 local RUT_MAX = 0.25
 function V.rolling_resistance(pos, def, dir)
 	local rr = rockmech.cfg.rr
@@ -1166,7 +1167,7 @@ function V.rolling_resistance(pos, def, dir)
 		for y = math.floor(base + 1.5), math.floor(base + 0.5) - 3, -1 do
 			local n = core.get_node({x = xi, y = y, z = zi}).name
 			if not V.passable(n) then
-				if core.get_item_group(n, "shotcrete") > 0 then r = rr.paved
+				if core.get_item_group(n, "shotcrete") > 0 or rockmech.pave_level[n] then r = rr.paved
 				elseif rockmech.rubble_level[n] and not rockmech.compacted[n] then r = rr.loose end
 				break
 			end

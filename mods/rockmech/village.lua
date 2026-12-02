@@ -380,8 +380,7 @@ function V.build_ground(plan, done, progress)
 		local data = vm:get_data()
 		local c_air = core.get_content_id("air")
 		local c_soil = core.get_content_id("rockmech:topsoil")
-		local road_name = rockmech.compact_of and rockmech.compact_of[rockmech.rubble_with_level(rockmech.RUBBLE, rockmech.RUBBLE_LEVELS)]
-		local c_road = core.get_content_id(road_name or "rockmech:topsoil")
+		local c_road = core.get_content_id(rockmech.ASPHALT)      -- 街道鋪柏油
 		-- 地面：從上往下第一個走得上去、不是樹（樹幹、樹葉、蘋果）的方塊
 		local skip = {}
 		for _, n in ipairs({"default:tree", "default:leaves", "default:apple", "rockmech:grass"}) do

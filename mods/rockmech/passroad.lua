@@ -1,7 +1,7 @@
 -- rockmech/passroad.lua
 -- 翻山道路（穿山地圖：rockmech_terrain = ridge、rockmech_pass_road = 鞍部 x,南邊終點 z）：
 -- 小鎮 → 北邊山腳 → 之字形（10%、沿等高線、平的髮夾彎）爬上鞍部 → 南坡下山 → 南邊谷地。線形在 passline.lua。
--- 路面跟往電廠的道路一樣（壓實碎石、寬 8 m，底下填到實心、上面清空）。只蓋一次（mod storage pass_road），小鎮的地形做好之後
+-- 路面跟往電廠的道路一樣（柏油、寬 8 m，底下壓實碎石填到實心、上面清空）。只蓋一次（mod storage pass_road），小鎮的地形做好之後
 local cfg = rockmech.cfg
 if not (cfg.career and cfg.pass_road and cfg.terrain and cfg.terrain.mode == "ridge") then return end
 local storage = rockmech.collapse.storage
@@ -90,7 +90,7 @@ local function build()
 	RL.pave_cells(cells, "翻山道路", function()
 		storage:set_string(BUILT, "1")
 		building = false
-	end)
+	end, true)
 end
 rockmech.pass_road_build = build
 

@@ -179,7 +179,7 @@ local function build_gate()
 				building = false
 				core.log("action", ("[rockmech] 地磅站蓋好了（%d, %d, %d）"):format(G.x, gy, G.z))
 			end)
-	end)
+	end, true)
 end
 -- 小鎮（或營地）蓋好之後才蓋
 local bt = 0
