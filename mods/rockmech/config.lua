@@ -254,6 +254,8 @@ config.shop = {
 	{key = "work_light", shop = "tools", item = "rockmech:work_light", label = TR("Work light"), price = 300, count = 5},
 	{key = "rain_gauge", shop = "tools", item = "rockmech:rain_gauge", label = TR("Weather station"), price = 500},
 	{key = "survey_prism", shop = "geotech", item = "rockmech:survey_prism", label = TR("Survey prism"), price = 500, count = 5},
+	{key = "survey_stake", shop = "geotech", item = "rockmech:survey_stake", label = TR("Survey stake"), price = 100, count = 5, solo = true},
+	{key = "tunnel_laser", shop = "geotech", item = "rockmech:tunnel_laser", label = TR("Tunnel laser"), price = 20000, solo = true},
 	{key = "schmidt", shop = "geotech", item = "rockmech:schmidt_hammer", label = TR("Schmidt hammer"), price = 1500},
 	{key = "point_load", shop = "geotech", item = "rockmech:point_load", label = TR("Point load tester"), price = 3000},
 	{key = "flatjack", shop = "geotech", item = "rockmech:flatjack", label = TR("Flat jack"), price = 8000},
@@ -935,6 +937,20 @@ function config.load(get, opts)
 	-- 翻山道路（passroad.lua，terrain ridge）：rockmech_pass_road = 鞍部的 x,南邊的終點 z：小鎮 → 之字形爬上鞍部 → 南邊谷地
 	local prx, prz = (get("rockmech_pass_road") or ""):match("^%s*(%-?[%d%.]+)%s*,%s*(%-?[%d%.]+)%s*$")
 	if prx then cfg.pass_road = {x = tonumber(prx), south = tonumber(prz)} end
+	-- 隧道設計（survey.lua）：rockmech_tunnel_design = 一端 x,y,z;另一端 x,y,z;斷面寬,高（y＝路面上第一格）；
+	-- 地圖開局在兩端各放一根鎖定的測量樁，玩家背包有一張工程設計圖。rockmech_tunnel_design_map = 平面圖貼圖,半寬（以原點為中心）
+	do
+		local n = "%s*(%-?[%d%.]+)%s*"
+		local ax, ay, az, bx, by, bz, w, h = (get("rockmech_tunnel_design") or ""):match("^" .. n .. "," .. n .. "," .. n .. ";" ..
+			n .. "," .. n .. "," .. n .. ";" .. n .. "," .. n .. "$")
+		if ax then
+			local r = function(v) return math.floor(tonumber(v) + 0.5) end
+			cfg.tunnel_design = {a = {x = r(ax), y = r(ay), z = r(az)}, b = {x = r(bx), y = r(by), z = r(bz)},
+				w = math.max(3, tonumber(w)), h = math.max(3, tonumber(h))}
+			local tex, half = (get("rockmech_tunnel_design_map") or ""):match("^%s*([%w_%.]+)%s*,%s*([%d%.]+)%s*$")
+			if tex then cfg.tunnel_design.map = {tex = tex, half = tonumber(half)} end
+		end
+	end
 	cfg.plants = {}
 	for item in (get("rockmech_power_plants") or ""):gmatch("[^;]+") do
 		local name, trip, rate = item:match("^%s*(.-)%s*:%s*([%d%.]+)%s*:%s*([%d%.]+)%s*$")

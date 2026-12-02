@@ -223,6 +223,7 @@ class_file("commands.lua")                 -- 老師的指令：全班同一張�
 dofile(modpath .. "/powerplant.lua")        -- 燃煤電廠的存煤（rockmech_power_plant）
 dofile(modpath .. "/trainline.lua")        -- 單機地圖的鐵路（rockmech_railway）：曲線、路塹、隧道、列車
 dofile(modpath .. "/airq.lua")         -- 空氣品質：柴油廢氣、炮煙、通風、氣體偵測器
+dofile(modpath .. "/survey.lua")           -- 隧道定線：測量樁、雷射導線儀、工程設計圖（單機版）
 dofile(modpath .. "/knowledge.lua")
 dofile(modpath .. "/coredrill.lua")
 dofile(modpath .. "/oreshaft.lua")       -- 豎井：井口倒礦，井底的破碎站收料

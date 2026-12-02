@@ -4,7 +4,9 @@
 --   鑽堡（雙臂鑿岩台車，Sandvik DT／Epiroc Boomer 類，全長含鑽臂約 13 m）：
 --     E：照爆破孔設計圖在車頭前方的工作面鑽一整片孔（寬 × 高的孔網、孔距 1 m；橫向以車身中心線為中、從地面那層往上）。
 --        每個孔位沿車頭方向往前找第一個露出的岩面（最遠 REACH 格）；兩支鑽臂輪流鑽，鑽的時候不能開車。
---     空白鍵：爆破孔設計圖（● 裝藥孔／○ 空孔／· 不鑽，寬高 3～7）。● ○ 都會鑽，鑽好的孔記住設計（meta plan）。
+--     空白鍵：爆破孔設計圖（● 裝藥孔／○ 空孔／· 不鑽，寬 3～13、高 3～9）。● ○ 都會鑽，鑽好的孔記住設計（meta plan）。
+--     雷射導線（survey.lua）：車在雷射線附近時，孔網的中心線對齊雷射線、最底排在設計底板（雷射高程往下），
+--     每個孔記下設計底板（不必先研發勻滑開炸）；HUD 顯示車身離雷射線多遠、車頭偏幾度。地圖有隧道設計時，設計圖畫面多一個「設計斷面」。
 --   裝藥台車（Normet Charmec 類：吊臂＋工作籃、乳化炸藥罐）：
 --     E：吊臂把工作籃伸到前方工作面，一孔一孔裝藥（設計是空孔的跳過），每孔 n 條，從駕駛的物品欄扣乳膠炸藥（創造模式不扣）。
 --     空白鍵：設定每孔幾條（1～4）。
@@ -15,6 +17,8 @@ local V = rockmech.vehicles
 local box_tex, seg_attach, to_local, update_hud = V.box_tex, V.seg_attach, V.to_local, V.update_hud
 
 local REACH = 3            -- 孔位從車頭外第一排往前找岩面最多幾格
+local MAX_W, MAX_H = 13, 9  -- 孔網最大（雙車道公路隧道 12 × 8 m）
+local SG = dofile(core.get_modpath("rockmech") .. "/surveygeom.lua")
 local HOLE = "rockmech:drill_hole"
 local EMULSION = "rockmech:emulsion"
 
@@ -86,8 +90,9 @@ end
 
 -- 車頭前方工作面上，孔網 w × h 各孔位（橫向以車身中心線為中、從地面那層往上）沿車頭方向往前找：
 -- fn(i, j, p, prev, name)：p 是這一格、prev 是前一格；回傳 true 就停（這個孔位找完）
-local function scan_face(pos, s, half, w, h, fn)
-	local y0 = V.ground_y(pos, half)
+-- g（雷射導線，可省略）：{c = 雷射線在工作面那一格 {x, z}, base = 最底排的高程}：橫向以雷射線為中、從 base 往上
+local function scan_face(pos, s, half, w, h, fn, g)
+	local y0 = g and g.base or V.ground_y(pos, half)
 	local px, pz = -s.z, s.x   -- 往右
 	for j = 0, h - 1 do
 		for i = 0, w - 1 do
@@ -95,6 +100,9 @@ local function scan_face(pos, s, half, w, h, fn)
 			local prev
 			for dist = 2, 2 + REACH do
 				local p = {x = math.floor(pos.x + s.x * dist + px * l + 0.5), y = y0 + j, z = math.floor(pos.z + s.z * dist + pz * l + 0.5)}
+				if g then   -- 橫向那一軸換成雷射線那一格起算
+					if s.x ~= 0 then p.z = g.c.z + pz * l else p.x = g.c.x + px * l end
+				end
 				if fn(i, j, p, prev, core.get_node(p).name) then break end
 				prev = p
 			end
@@ -119,6 +127,21 @@ end
 
 -- 支撐台車（vehicle_support.lua）共用同一款底盤
 V.jumbo_carrier, V.jumbo_carrier_move = carrier, carrier_move
+
+-- 雷射導線（survey.lua）：車附近的雷射線 → 孔網要對齊的 {c, base, floor, name}；
+-- 雷射線在工作面那一格離車身中心線超過 6 m、或跟車頭方向差超過 60° 就不對齊
+local GUIDE_DIST = 3       -- 工作面：車身中心往前幾 m
+local function guide(pos, s, half)
+	local L = rockmech.survey and rockmech.survey.lines_near(pos)
+	if not L then return nil end
+	local c, y = SG.at_face(L.O, L.D, pos, s, GUIDE_DIST)
+	if not c then return nil end
+	local px, pz = -s.z, s.x
+	if math.abs((c.x - pos.x) * px + (c.z - pos.z) * pz) > 6.5 then return nil end
+	local fl = SG.floor_row(y)
+	return {c = c, base = math.max(V.ground_y(pos, half), fl), floor = fl, name = L.name, line = L}
+end
+V.jumbo_guide = guide
 
 ---------------------------------------------------------------- 鑽堡
 do
@@ -182,6 +205,11 @@ do
 			if kind == "cut" and d == 0 then k = "r" end
 			if kind == "cut4" and d == 1 then k = "r" end
 			if kind == "none" then k = "n" end
+			-- 設計斷面：頂上兩排兩邊削角（馬蹄形），中心一個空孔
+			if kind == "arch" then
+				local e = math.min(i, w - 1 - i)
+				if (j == h - 1 and e < 3) or (j == h - 2 and e < 1) then k = "n" elseif d == 0 then k = "r" end
+			end
 			t[#t + 1] = k
 		end end
 		return table.concat(t)
@@ -193,7 +221,7 @@ do
 	local function cell(plan, i, j) return plan.cells:sub(j * plan.w + i + 1, j * plan.w + i + 1) end
 
 	-- 依設計圖找出要鑽的孔：{under（岩石）, above（孔口那格）, plan}
-	local function hole_list(self, pos, s)
+	local function hole_list(self, pos, s, g)
 		local plan = pattern(self)
 		local list = {}
 		-- 研發「勻滑開炸」：周邊孔（頂拱、兩側的裝藥孔，底排不算）記成 p，裝藥台車裝勻滑開炸藥包
@@ -208,7 +236,7 @@ do
 				return true
 			end
 			return not V.passable(n)   -- 碎石、其他方塊擋住：這個孔位不鑽
-		end)
+		end, g)
 		return list
 	end
 	rockmech.vehicle_jumbo_holes = hole_list   -- 測試用
@@ -227,6 +255,7 @@ do
 		local plan = pattern(self)
 		local s = "\n" .. S("Blast hole pattern @1 × @2", ("%d"):format(plan.w), ("%d"):format(plan.h)) .. (self.slope and ("  " .. S("Tunnel: @1", slope_text(self.slope))) or "")
 		if self.drill then s = s .. "  " .. S("Drilling @1 / @2", ("%d"):format(self.drill.done), ("%d"):format(#self.drill.list)) end
+		if self.guide_text then s = s .. "\n" .. self.guide_text end
 		return s
 	end
 	function def.keys(self) return {{"E", S("Drill to pattern"), on = self.drill ~= nil}, {S("Space"), S("Edit pattern")}} end
@@ -239,7 +268,28 @@ do
 	carrier_move(def, FRONT, function(self) return self.drill ~= nil end)
 
 	-- 鑽孔：兩支鑽臂各拿下一個孔，HOLE_TIME 秒鑽好
+	-- 雷射導線的 HUD：車身中心離雷射線多遠（左右）、車頭偏幾度、設計底板
+	local function guide_text(ctx)
+		local L = rockmech.survey and rockmech.survey.lines_near(ctx.pos)
+		if not L then return nil end
+		local along, right, y = SG.offset(L.O, L.D, ctx.pos)
+		local f = {x = ctx.dir.x, z = ctx.dir.z}
+		if L.D.x * f.x + L.D.z * f.z < 0 then right = -right end      -- 看向車頭方向的左右
+		local off = math.floor(math.abs(right) * 10 + 0.5) / 10
+		local side = off < 0.15 and S("on the line") or right > 0 and S("@1 m right", ("%.1f"):format(off)) or S("@1 m left", ("%.1f"):format(off))
+		local hd = SG.heading_diff(L.D, f)
+		local ha = math.floor(math.abs(hd) + 0.5)
+		local head = ha == 0 and S("heading on line") or hd > 0 and S("heading @1° right", ha) or S("heading @1° left", ha)
+		return S("Laser @1: @2, @3, design floor y = @4", L.name, side, head, SG.floor_row(y))
+	end
+
 	function def.step(self, ctx)
+		self.guide_t = (self.guide_t or 0) + ctx.dtime
+		if self.guide_t >= 0.5 and ctx.d then
+			self.guide_t = 0
+			local t = guide_text(ctx)
+			if t ~= self.guide_text then self.guide_text = t; update_hud(self) end
+		end
 		local dr = self.drill
 		if not dr then return end
 		for i = 1, 2 do
@@ -279,7 +329,7 @@ do
 	local editing = {}   -- 玩家名 → 鑽堡
 	local function plan_formspec(self)
 		local plan = pattern(self)
-		local cs = 0.9
+		local cs = (plan.w > 9 or plan.h > 7) and 0.7 or 0.9
 		local W = math.max(9, plan.w * cs + 1.5)
 		local fs = {("formspec_version[6]size[%.2f,%.2f]"):format(W, plan.h * cs + 4.6),
 			"label[0.5,0.5;" .. core.formspec_escape(S("Blast hole pattern (looking at the face; the bottom row is at floor level)")) .. "]",
@@ -310,6 +360,11 @@ do
 		y = y + 0.95
 		fs[#fs + 1] = ("button[0.5,%.2f;2.6,0.8;p_none;%s]button_exit[%.2f,%.2f;2.6,0.8;ok;%s]"):format(y, core.formspec_escape(S("Clear")),
 			W - 3.1, y, core.formspec_escape(S("Done")))
+		local TD = rockmech.cfg.tunnel_design
+		if TD then
+			fs[#fs + 1] = ("button[3.2,%.2f;%.2f,0.8;p_design;%s]"):format(y, math.max(2.6, W - 6.4),
+				core.formspec_escape(S("Design section @1 × @2 m", ("%g"):format(TD.w), ("%g"):format(TD.h))))
+		end
 		return table.concat(fs)
 	end
 	local function show_plan(self, name)
@@ -328,7 +383,7 @@ do
 			return true
 		end
 		local function resize(w, h)
-			w, h = math.max(3, math.min(7, w)), math.max(3, math.min(7, h))
+			w, h = math.max(3, math.min(MAX_W, w)), math.max(3, math.min(MAX_H, h))
 			if w ~= plan.w or h ~= plan.h then self.plan = {w = w, h = h, cells = preset(w, h, "cut")} end
 		end
 		for k in pairs(fields) do
@@ -346,6 +401,11 @@ do
 		if fields.p_cut then plan.cells = preset(plan.w, plan.h, "cut") end
 		if fields.p_cut4 then plan.cells = preset(plan.w, plan.h, "cut4") end
 		if fields.p_none then plan.cells = preset(plan.w, plan.h, "none") end
+		local TD = rockmech.cfg.tunnel_design
+		if fields.p_design and TD then
+			local w, h = math.max(3, math.min(MAX_W, math.floor(TD.w + 0.5))), math.max(3, math.min(MAX_H, math.floor(TD.h + 0.5)))
+			self.plan = {w = w, h = h, cells = preset(w, h, "arch")}
+		end
 		if fields.slope then
 			local n = NEXT_SLOPE[self.slope or 0]
 			self.slope = n ~= 0 and n or nil
@@ -359,7 +419,8 @@ do
 		local ctrl, d = ctx.ctrl, ctx.d
 		if ctrl.aux1 and not self.drill then
 			self.t_act = 0.5
-			local list = hole_list(self, ctx.pos, ctx.s)
+			local g = guide(ctx.pos, ctx.s, def.half)
+			local list = hole_list(self, ctx.pos, ctx.s, g)
 			if #list == 0 then
 				self.msg = S("No rock face to drill within @1 m ahead (point the front at the rock wall)", ("%d"):format(REACH + 1))
 			else
@@ -375,10 +436,14 @@ do
 					local adv = r and ((fx - r.x) * ctx.s.x + (fz - r.z) * ctx.s.z) or math.huge
 					if adv >= self.slope - 0.5 then drop = true; self.slope_ref = {x = fx, z = fz} end
 				end
-				if smooth then for _, h in ipairs(list) do h.floor = y0 - (drop and 1 or 0) end end
+				if g then   -- 雷射導線：設計底板照雷射（坡度由雷射決定，不用下坡設定）
+					drop = false
+					for _, h in ipairs(list) do h.floor = g.floor end
+				elseif smooth then for _, h in ipairs(list) do h.floor = y0 - (drop and 1 or 0) end end
 				if drop then self.msg = S("This round lowers the floor by 1 m") end
 				self.drill = {list = list, next = 1, done = 0, booms = {{}, {}}}
-				if not drop then self.msg = nil end
+				if g then self.msg = S("Drilling along laser @1 (design floor y = @2)", g.name, g.floor)
+				elseif not drop then self.msg = nil end
 			end
 			update_hud(self)
 		elseif ctrl.jump and d and not self.drill then
@@ -433,10 +498,10 @@ do
 
 	local function per_hole(self) return self.cart or 2 end
 
-	-- 前方工作面（7 × 7 範圍）上的鑽孔：設計是空孔的跳過
+	-- 前方工作面（寬 15、高 10 的範圍，含雙車道斷面）上的鑽孔：設計是空孔的跳過
 	local function hole_list(self, pos, s)
 		local list = {}
-		scan_face(pos, s, def.half, 7, 7, function(i, j, p, prev, n)
+		scan_face(pos, s, def.half, 15, 10, function(i, j, p, prev, n)
 			if rockmech.hole_kind(n) == HOLE then
 				if core.get_meta(p):get_string("plan") ~= "r" then list[#list + 1] = p end
 				return true

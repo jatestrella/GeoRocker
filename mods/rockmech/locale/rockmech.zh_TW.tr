@@ -2504,3 +2504,53 @@ Jumbo rounds blast to the design floor: level floors and decline tunnels=鑽堡�
 [Strut] This span needs @1 struts (1 per metre), you have @2=[內支撐] 這個跨距要 @1 支（每 1 m 一支），你只有 @2 支
 [Strut] Protected area=[內支撐] 保護區
 [Strut] Strut @1 m placed=[內支撐] 架好 @1 m
+
+### survey.lua
+Tunnel laser=雷射導線儀
+@1°  @2%=@1°　@2%
+Stake @1=樁 @1
+This survey stake is locked (right-click to unlock)=測量樁已鎖定（右鍵可解除）
+Survey stake=測量樁
+Marks a point for the tunnel line; mount a tunnel laser on it=標出隧道線的點，可以裝雷射導線儀
+Tunnel laser mounted on @1=雷射導線儀裝在 @1
+Right-click a survey stake to mount it; set azimuth and grade, or aim at another stake=對測量樁按右鍵裝上；設方位角、坡度，或瞄準另一根樁
+Mount the tunnel laser on a survey stake=雷射導線儀要裝在測量樁上
+Position @1=座標 @1
+Rename=改名
+Locked: on=鎖定：開
+Locked: off=鎖定：關
+Cannot be dug, blasted or buried=挖不掉、炸不掉、不會被碎石埋
+Can be dug; blasts and rubble remove it=挖得掉；爆破、碎石會把它弄掉
+Azimuth (°)=方位角（°）
+Grade (%)=坡度（%）
+Apply=套用
+@1 (@2 m)=@1（@2 m）
+Aim at a stake=瞄準測量樁
+Aim=瞄準
+No other survey stakes=沒有別的測量樁
+Take off the laser=卸下導線儀
+Beam @1 m=雷射 @1 m
+Aimed at @1: azimuth @2°, grade @3%=瞄準 @1：方位角 @2°、坡度 @3%
+North portal=北洞口
+South portal=南洞口
+East portal=東洞口
+West portal=西洞口
+Tunnel design drawing=工程設計圖
+Town=小鎮
+N ↑=北 ↑
+Longitudinal section (vertical × @1)=縱斷面（垂直放大 @1 倍）
+Length @1 m=長度 @1 m
+Azimuth @1° (@2 → @3)=方位角 @1°（@2 → @3）
+Section @1 m wide × @2 m high=斷面 寬 @1 m × 高 @2 m
+Floor @= the first cell above the road (where the stake stands)=底板 @= 路面上第一格（測量樁插的那一層）
+This map has no tunnel design=這張地圖沒有隧道設計
+Plan, longitudinal section and design parameters=平面圖、縱斷面、設計參數
+on the line=在線上
+@1 m right=偏右 @1 m
+@1 m left=偏左 @1 m
+heading on line=車頭對正
+heading @1° right=車頭偏右 @1°
+heading @1° left=車頭偏左 @1°
+Laser @1: @2, @3, design floor y @= @4=雷射 @1：@2、@3、設計底板 y @= @4
+Design section @1 × @2 m=設計斷面 @1 × @2 m
+Drilling along laser @1 (design floor y @= @2)=沿雷射 @1 鑽孔（設計底板 y @= @2）
