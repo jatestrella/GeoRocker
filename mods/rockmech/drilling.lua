@@ -117,7 +117,7 @@ local function node_base(desc)
 		description = desc,
 		drawtype = "nodebox", paramtype = "light", paramtype2 = "wallmounted", sunlight_propagates = true,
 		use_texture_alpha = "clip", walkable = false, is_ground_content = false,
-		groups = {dig_immediate = 3, attached_node = 1, not_in_creative_inventory = 1},
+		groups = {dig_immediate = 3, attached_node = 1, rockmech_hole_node = 1, not_in_creative_inventory = 1},
 	}
 end
 
@@ -476,6 +476,28 @@ do
 	def.on_blast = function(pos) core.after(0.05, detonate, pos) end
 	core.register_node(SURFACE, def)
 end
+
+-- 後面的岩石沒了（爆破、碎石、機具、崩落都是直接改方塊，引擎的 attached_node 只管玩家挖）：鑽孔跟著消失，
+-- 裝在裡面的藥卷掉在地上（ANFO 散掉）
+core.register_abm({
+	label = "rockmech: 鑽孔後面沒有岩石就消失", nodenames = {"group:rockmech_hole_node"},
+	interval = 2, chance = 1, catch_up = false,
+	action = function(pos, node)
+		local back = vector.add(pos, core.wallmounted_to_dir(node.param2))
+		local bn = core.get_node(back).name
+		if bn == "ignore" or rockmech.lith_of_node[bn] then return end
+		local kind = kind_of(node.name)
+		if kind == SURFACE then     -- 貼面裝藥：貼得住的方塊都可以
+			local bd = core.registered_nodes[bn]
+			if bd and bd.walkable ~= false then return end
+		end
+		local meta = core.get_meta(pos)
+		local n = meta:get_int("n")
+		local item = meta:get_int("sb") == 1 and SMOOTH or EMULSION
+		core.remove_node(pos)
+		if (kind == CHARGED or kind == SURFACE or kind == ANFO_PRIMED) and n > 0 then core.add_item(pos, ItemStack(item .. " " .. n)) end
+	end,
+})
 
 local function tell(player, msg)
 	if player and player:is_player() then rockmech.notify(player:get_player_name(), S("[Blasting]") .. " " .. msg) end
