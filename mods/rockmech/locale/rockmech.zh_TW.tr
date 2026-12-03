@@ -2601,3 +2601,6 @@ Hardware=五金
 Mining=採礦
 Geology=地質
 Geotech=大地
+
+### dealer_sales.lua
+Salesperson=銷售員

@@ -2299,3 +2299,6 @@ Hardware=
 Mining=
 Geology=
 Geotech=
+
+### dealer_sales.lua
+Salesperson=

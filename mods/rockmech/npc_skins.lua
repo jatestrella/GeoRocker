@@ -220,6 +220,20 @@ do
 	SKINS.mentor = p.done()
 end
 
+-- 車輛商的銷售員（dealer_sales.lua）：深色西裝外套、白襯衫、領帶、金色名牌；三個人髮色、領帶、西裝顏色不一樣
+for i, v in ipairs({{"#2a2a2a", "#2050a0", "#2a2e38"}, {"#5a3a20", "#a02828", "#3a3630"}, {"#141414", "#2a7040", "#283048"}}) do
+	local p = painter()
+	p.head(v[1], i == 2 and 3 or 2)
+	p.top("#f4f4f0")
+	p.r(16, 20, 24, 12, v[3])                                        -- 西裝外套（身體四面）
+	p.r(40, 20, 16, 10, v[3]); p.r(44, 16, 4, 4, v[3])                -- 袖子（手掌留著）
+	p.r(22, 20, 4, 5, "#f4f4f0")                                     -- 襯衫 V 領
+	p.r(23, 20, 2, 8, v[2])                                          -- 領帶
+	p.r(26, 22, 2, 1, "#e0c040")                                     -- 名牌
+	p.pants(v[3], "#101010")
+	SKINS["sales" .. i] = p.done()
+end
+
 function rockmech.npc_skin(role) return SKINS[role] or "character.png" end
 
 ---------------------------------------------------------------------------

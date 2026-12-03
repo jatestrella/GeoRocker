@@ -812,6 +812,8 @@ local function open_shop(clicker, kind)
 	core.show_formspec(name, SHOP, shop_form(name, kind))
 end
 
+rockmech.career_open_shop = open_shop     -- 車輛商的銷售員（dealer_sales.lua）
+
 -- 舊版：一個人什麼都賣（舊世界的帳篷）
 core.register_entity(VENDOR, {
 	initial_properties = {

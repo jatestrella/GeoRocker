@@ -185,6 +185,7 @@ dofile(modpath .. "/npc_skins.lua")
 dofile(modpath .. "/village.lua")          -- 村莊配置（新世界：道路、店家的地塊）
 dofile(modpath .. "/career.lua")
 dofile(modpath .. "/godshop.lua")          -- /god 的物品頁照商店排
+dofile(modpath .. "/dealer_sales.lua")     -- 車輛商的銷售員（小鎮）
 dofile(modpath .. "/buildwaste.lua")       -- 磚、石材、玻璃、貨櫃牆板拆了變建築廢棄物
 -- 教學地圖（rockmech_teacher）才有的東西都在 class/：分組、名單、老師分頁和指令、玩家名牌、每日重開、營地炸不壞、教學地圖的火車。
 -- 單機地圖完全不載入；其他檔案用到的幾個函式在這裡給空的版本
