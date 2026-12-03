@@ -787,6 +787,15 @@ Build it on flat ground: 3×3 m of level ground with @1 m of clearance above=
 Locker (@1)=
 [Locker] There are still items inside: take them out before removing it=
 
+### wastebin.lua
+Waste bin=
+Waste bin (@1 slots)=
+Haul away $@1=
+[Waste bin] There are still items inside: haul them away or take them out first=
+[Waste bin] The bin is empty=
+[Waste bin] Not enough money: hauling costs $@1=
+[Waste bin] Hauled away, paid $@1=
+
 ### market.lua
 Explosives=
 Steel=

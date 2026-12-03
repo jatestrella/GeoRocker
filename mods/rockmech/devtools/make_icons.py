@@ -156,6 +156,19 @@ def locker():
     ic.save("rockmech_icon_locker.png")
 
 
+def waste_bin():
+    body = rgb("#3f7a3a")
+    ic = Icon()
+    ic.box(5, 10, 18, 16, 5, body)                       # 桶身
+    ic.box(4, 7, 20, 2, 5, shade(body, 0.75))            # 蓋子（比桶身寬一點）
+    for x in (9, 14, 19):                                 # 正面的補強肋
+        ic.rect(x, 17, 1, 13, shade(body, 0.6))
+    ic.rect(7, 19, 14, 2, rgb("#e0e0d8"))                 # 白色標示帶
+    ic.rect(4, 29, 3, 2, rgb("#202020"))                  # 輪子
+    ic.rect(20, 29, 3, 2, rgb("#202020"))
+    ic.save("rockmech_icon_waste_bin.png")
+
+
 def badge():
     """施工單角標：右下角 15×16 的夾板＋紙（約整個圖示的 1/4），深色外框讓它在任何底圖上都看得清楚"""
     ic = Icon()
@@ -177,5 +190,6 @@ crusher(rgb("#5a6068"), rgb("#f0c020"), "rockmech_icon_crusher_big.png", big=Tru
 plant()
 belt()
 locker()
+waste_bin()
 badge()
 print("ok", OUT)

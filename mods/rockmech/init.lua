@@ -201,6 +201,7 @@ class_file("nametag.lua")                  -- 玩家的名牌（暱稱、老師�
 dofile(modpath .. "/npc_talk.lua")      -- NPC 對話泡泡（台詞在 npc_lines.lua）
 dofile(modpath .. "/preview.lua")
 dofile(modpath .. "/locker.lua")
+dofile(modpath .. "/wastebin.lua")         -- 廢棄物桶（單機版）
 dofile(modpath .. "/delivery.lua")
 class_file("restart.lua")
 dofile(modpath .. "/memwatch.lua")

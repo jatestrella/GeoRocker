@@ -222,6 +222,7 @@ local ORDERS = {      -- 施工單 → 原本的物品、標籤顏色、名稱�
 	{order = "rockmech:order_belt", item = "rockmech:belt", color = "#262626", label = S("Conveyor belt"),
 		how = S("same as a conveyor belt: point at a belt to extend it, point at the ground to start on the ground")},
 	{order = "rockmech:order_locker", item = "rockmech:locker", color = "#6a7078", label = S("Locker"), how = S("placed where you point")},
+	{order = "rockmech:order_waste_bin", item = "rockmech:waste_bin", color = "#3f7a3a", label = S("Waste bin"), how = S("placed where you point")},
 	{order = "rockmech:order_loadout", item = "rockmech:loadout", color = "#8a8e92", label = S("Loadout bin"),
 		how = S("3×3 m flat ground, 6 m clear above; the discharge arm faces you, the grating on top takes a conveyor belt")},
 }

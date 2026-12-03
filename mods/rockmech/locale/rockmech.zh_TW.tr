@@ -786,6 +786,15 @@ Build it on flat ground: 3×3 m of level ground with @1 m of clearance above=要
 Locker (@1)=置物箱（@1）
 [Locker] There are still items inside: take them out before removing it=[置物箱] 裡面還有東西：先拿出來才拆得掉
 
+### wastebin.lua
+Waste bin=廢棄物桶
+Waste bin (@1 slots)=廢棄物桶（@1 格）
+Haul away $@1=清運 $@1
+[Waste bin] There are still items inside: haul them away or take them out first=[廢棄物桶] 裡面還有東西：先清運或拿出來才拆得掉
+[Waste bin] The bin is empty=[廢棄物桶] 桶子是空的
+[Waste bin] Not enough money: hauling costs $@1=[廢棄物桶] 錢不夠：清運一次 $@1
+[Waste bin] Hauled away, paid $@1=[廢棄物桶] 清運完了，付了 $@1
+
 ### market.lua
 Explosives=炸藥
 Steel=鋼材

@@ -298,6 +298,7 @@ config.shop = {
 	{key = "vent_fan", shop = "civil", item = "rockmech:vent_fan", label = TR("Ventilation fan"), price = 8000},
 	{key = "vent_duct", shop = "civil", item = "rockmech:vent_duct", label = TR("Ventilation duct"), price = 500, count = 10},
 	{key = "locker", shop = "tools", item = "rockmech:locker", label = TR("Locker"), price = 200},
+	{key = "waste_bin", shop = "tools", item = "rockmech:waste_bin", label = TR("Waste bin"), price = 200, solo = true},
 }
 
 -- 引擎額定功率（kW，fuel.lua 算油耗）：沒列的車不耗油（手推車靠人推）
