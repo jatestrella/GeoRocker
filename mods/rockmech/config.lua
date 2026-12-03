@@ -240,6 +240,7 @@ config.shop = {
 	{key = "detonator", shop = "blast", item = "rockmech:detonator", label = TR("Blasting machine"), price = 500},
 	{key = "emulsion", shop = "blast", item = "rockmech:emulsion", label = TR("Emulsion explosive"), price = 500, count = 10},
 	{key = "smooth_cartridge", shop = "blast", item = "rockmech:smooth_cartridge", label = TR("Smooth-blasting cartridge"), price = 700, count = 10},
+	{key = "blast_plan", shop = "blast", item = "rockmech:blast_plan", label = TR("Blast hole pattern sheet"), price = 10, count = 5, solo = true},
 	-- ANFO 不賣成品：買硝酸銨和柴油，裝藥車現場混、或在拌和槽手拌（mixtrough.lua）
 	{key = "ammonium_nitrate", shop = "blast", item = "rockmech:ammonium_nitrate", label = TR("Ammonium nitrate"), price = 400, count = 250},
 	{key = "diesel", shop = "blast", item = "rockmech:diesel", label = TR("Diesel"), price = 1000, count = 20},

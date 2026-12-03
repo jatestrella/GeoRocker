@@ -2554,3 +2554,13 @@ heading @1° left=車頭偏左 @1°
 Laser @1: @2, @3, design floor y @= @4=雷射 @1：@2、@3、設計底板 y @= @4
 Design section @1 × @2 m=設計斷面 @1 × @2 m
 Drilling along laser @1 (design floor y @= @2)=沿雷射 @1 鑽孔（設計底板 y @= @2）
+
+### blast pattern sheet (vehicle_jumbo.lua)
+Click a cell to toggle: ● charged  ◎ perimeter  ○ relief  · not drilled=點格子切換：● 裝藥孔　◎ 周邊孔　○ 空孔　· 不鑽
+Name=名稱
+Blast hole pattern sheet=爆破孔設計圖
+Right-click to draw; right-click a drill jumbo to load it (a blank sheet copies the jumbo's pattern)=右鍵畫圖；對鑽堡按右鍵，鑽堡就照這張鑽（空白的紙會抄下鑽堡的設計圖）
+Drill jumbo now uses pattern @1=鑽堡換成設計圖 @1
+@1 × @2=@1 × @2
+Copied the drill jumbo's pattern onto the sheet=已把鑽堡的設計圖抄到紙上
+The sheet is no longer in that slot; the drawing was not saved=那一格已經不是這張紙，沒有存到

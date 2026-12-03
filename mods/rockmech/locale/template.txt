@@ -2252,3 +2252,13 @@ heading @1° left=
 Laser @1: @2, @3, design floor y @= @4=
 Design section @1 × @2 m=
 Drilling along laser @1 (design floor y @= @2)=
+
+### blast pattern sheet (vehicle_jumbo.lua)
+Click a cell to toggle: ● charged  ◎ perimeter  ○ relief  · not drilled=
+Name=
+Blast hole pattern sheet=
+Right-click to draw; right-click a drill jumbo to load it (a blank sheet copies the jumbo's pattern)=
+Drill jumbo now uses pattern @1=
+@1 × @2=
+Copied the drill jumbo's pattern onto the sheet=
+The sheet is no longer in that slot; the drawing was not saved=

@@ -4,7 +4,8 @@
 --   鑽堡（雙臂鑿岩台車，Sandvik DT／Epiroc Boomer 類，全長含鑽臂約 13 m）：
 --     E：照爆破孔設計圖在車頭前方的工作面鑽一整片孔（寬 × 高的孔網、孔距 1 m；橫向以車身中心線為中、從地面那層往上）。
 --        每個孔位沿車頭方向往前找第一個露出的岩面（最遠 REACH 格）；兩支鑽臂輪流鑽，鑽的時候不能開車。
---     空白鍵：爆破孔設計圖（● 裝藥孔／○ 空孔／· 不鑽，寬 3～13、高 3～9）。● ○ 都會鑽，鑽好的孔記住設計（meta plan）。
+--     空白鍵：爆破孔設計圖（● 裝藥孔／◎ 周邊孔／○ 空孔／· 不鑽，寬 3～13、高 3～9）。● ◎ ○ 都會鑽，鑽好的孔記住設計（meta plan）。
+--     爆破孔設計圖紙（rockmech:blast_plan）：拿在手上右鍵畫；對鑽堡按右鍵，畫好的紙 → 鑽堡換成這張，空白紙 → 抄下鑽堡的設計圖。
 --     雷射導線（survey.lua）：車在雷射線附近時，孔網的中心線對齊雷射線、最底排在設計底板（雷射高程往下），
 --     每個孔記下設計底板（不必先研發勻滑開炸）；HUD 顯示車身離雷射線多遠、車頭偏幾度。地圖有隧道設計時，設計圖畫面多一個「設計斷面」。
 --   裝藥台車（Normet Charmec 類：吊臂＋工作籃、乳化炸藥罐）：
@@ -193,10 +194,26 @@ do
 		place_boom(self, i, {x = lp.x, y = lp.y, z = lp.z - FEED_LEN / 2})
 	end
 
-	-- 爆破孔設計圖：寬 w、高 h（3～7），cells 是 w·h 個字元（由左到右、由下到上）：c 裝藥孔、r 空孔、n 不鑽
-	local MARK = {c = "●", r = "○", n = "·"}
-	local NEXT = {c = "r", r = "n", n = "c"}
-	local function preset(w, h, kind)
+	-- 爆破孔設計圖：寬 w、高 h，cells 是 w·h 個字元（由左到右、由下到上）：c 裝藥孔、p 周邊孔、r 空孔、n 不鑽
+	-- 周邊孔由玩家自己點（plan.manual）；舊存檔沒有 manual 的照舊：研發「勻滑開炸」後，周邊的裝藥孔自動當周邊孔。
+	-- 沒研發「勻滑開炸」時周邊孔照一般裝藥孔鑽、裝。
+	local MARK = {c = "●", p = "◎", r = "○", n = "·"}
+	local NEXT = {c = "p", p = "r", r = "n", n = "c"}
+	local NEXT_PLAIN = {c = "r", p = "r", r = "n", n = "c"}   -- 還沒研發：點不出周邊孔
+	local function smooth_of(owner) return rockmech.eff_smooth_blast and rockmech.eff_smooth_blast(owner) or false end
+	-- 周邊孔：頂拱、兩側的裝藥孔（底排不算）
+	local function perimeter(w, h, cells)
+		local function k(i, j) return cells:sub(j * w + i + 1, j * w + i + 1) end
+		local function outside(i, j) return i < 0 or i >= w or j >= h or k(i, j) == "n" end
+		local t = {}
+		for j = 0, h - 1 do for i = 0, w - 1 do
+			local c = k(i, j)
+			if c == "c" and j > 0 and (outside(i - 1, j) or outside(i + 1, j) or outside(i, j + 1)) then c = "p" end
+			t[#t + 1] = c
+		end end
+		return table.concat(t)
+	end
+	local function preset(w, h, kind, smooth)
 		local t = {}
 		local cx, cy = math.floor((w - 1) / 2), math.floor((h - 1) / 2)
 		for j = 0, h - 1 do for i = 0, w - 1 do
@@ -212,25 +229,27 @@ do
 			end
 			t[#t + 1] = k
 		end end
-		return table.concat(t)
+		local cells = table.concat(t)
+		return (smooth and kind ~= "all") and perimeter(w, h, cells) or cells
 	end
 	local function pattern(self)
-		if not self.plan then self.plan = {w = 5, h = 5, cells = preset(5, 5, "cut")} end
+		if not self.plan then self.plan = {w = 5, h = 5, cells = preset(5, 5, "cut", smooth_of(self.owner)), manual = true} end
 		return self.plan
 	end
 	local function cell(plan, i, j) return plan.cells:sub(j * plan.w + i + 1, j * plan.w + i + 1) end
+	rockmech.vehicle_jumbo_preset = preset   -- 測試用
 
 	-- 依設計圖找出要鑽的孔：{under（岩石）, above（孔口那格）, plan}
 	local function hole_list(self, pos, s, g)
 		local plan = pattern(self)
 		local list = {}
-		-- 研發「勻滑開炸」：周邊孔（頂拱、兩側的裝藥孔，底排不算）記成 p，裝藥台車裝勻滑開炸藥包
-		local smooth = rockmech.eff_smooth_blast and rockmech.eff_smooth_blast(self.owner)
-		local function outside(i, j) return i < 0 or i >= plan.w or j >= plan.h or cell(plan, i, j) == "n" end
+		-- 周邊孔記成 p，裝藥台車裝勻滑開炸藥包（要研發「勻滑開炸」；沒研發照一般裝藥孔）
+		local smooth = smooth_of(self.owner)
+		local cells = (smooth and not plan.manual) and perimeter(plan.w, plan.h, plan.cells) or plan.cells
 		scan_face(pos, s, def.half, plan.w, plan.h, function(i, j, p, prev, n)
-			local k = cell(plan, i, j)
+			local k = cells:sub(j * plan.w + i + 1, j * plan.w + i + 1)
 			if k == "n" then return true end
-			if smooth and k == "c" and j > 0 and (outside(i - 1, j) or outside(i + 1, j) or outside(i, j + 1)) then k = "p" end
+			if k == "p" and not smooth then k = "c" end
 			if rockmech.lith_of_node[n] then
 				if prev and core.get_node(prev).name == "air" then list[#list + 1] = {under = p, above = prev, plan = k} end
 				return true
@@ -325,15 +344,20 @@ do
 		end
 	end
 
-	-- 設計圖編輯畫面
-	local editing = {}   -- 玩家名 → 鑽堡
-	local function plan_formspec(self)
-		local plan = pattern(self)
+	-- 設計圖編輯畫面：鑽堡上（空白鍵）和爆破孔設計圖紙（拿在手上右鍵）共用。
+	-- ed = {plan, owner, jumbo = 鑽堡（紙的時候 nil）, slot = 紙在物品欄哪一格, name = 紙的名稱}
+	local PAPER = "rockmech:blast_plan"
+	local editing = {}   -- 玩家名 → ed
+	local function plan_formspec(ed)
+		local plan, self = ed.plan, ed.jumbo
+		local smooth = smooth_of(ed.owner)
 		local cs = (plan.w > 9 or plan.h > 7) and 0.7 or 0.9
 		local W = math.max(9, plan.w * cs + 1.5)
-		local fs = {("formspec_version[6]size[%.2f,%.2f]"):format(W, plan.h * cs + 4.6),
+		local extra = self and 0 or 0.95
+		local fs = {("formspec_version[6]size[%.2f,%.2f]"):format(W, plan.h * cs + 4.6 + extra),
 			"label[0.5,0.5;" .. core.formspec_escape(S("Blast hole pattern (looking at the face; the bottom row is at floor level)")) .. "]",
-			"label[0.5,1.0;" .. core.formspec_escape(S("Click a cell to toggle: ● charged hole  ○ relief hole  · not drilled")) .. "]",
+			"label[0.5,1.0;" .. core.formspec_escape(smooth and S("Click a cell to toggle: ● charged  ◎ perimeter  ○ relief  · not drilled")
+				or S("Click a cell to toggle: ● charged hole  ○ relief hole  · not drilled")) .. "]",
 			"style_type[button;font_size=*1.3]"}
 		local x0 = (W - plan.w * cs) / 2
 		for j = 0, plan.h - 1 do
@@ -348,11 +372,18 @@ do
 			core.formspec_escape(S("Width @1", ("%d"):format(plan.w))), y, y)
 		fs[#fs + 1] = ("label[3.5,%.2f;%s]button[4.6,%.2f;0.7,0.7;h_dec;−]button[5.35,%.2f;0.7,0.7;h_inc;+]"):format(y + 0.35,
 			core.formspec_escape(S("Height @1", ("%d"):format(plan.h))), y, y)
-		-- 坑道坡度：研發「勻滑開炸」才能設定
-		if rockmech.eff_smooth_blast and not rockmech.eff_smooth_blast(self.owner) then
-			fs[#fs + 1] = ("label[6.3,%.2f;%s]"):format(y + 0.35, core.formspec_escape(S("Decline: research @1 first", S("Smooth blasting"))))
+		-- 坑道坡度（只有鑽堡）：研發「勻滑開炸」才能設定
+		if self then
+			if not smooth then
+				fs[#fs + 1] = ("label[6.3,%.2f;%s]"):format(y + 0.35, core.formspec_escape(S("Decline: research @1 first", S("Smooth blasting"))))
+			else
+				fs[#fs + 1] = ("button[6.3,%.2f;%.2f,0.7;slope;%s]"):format(y, math.max(2.6, W - 6.8), core.formspec_escape(slope_text(self.slope)))
+			end
 		else
-			fs[#fs + 1] = ("button[6.3,%.2f;%.2f,0.7;slope;%s]"):format(y, math.max(2.6, W - 6.8), core.formspec_escape(slope_text(self.slope)))
+			-- 紙：名稱
+			y = y + 0.95
+			fs[#fs + 1] = ("label[0.5,%.2f;%s]field[1.6,%.2f;%.2f,0.7;pname;;%s]field_close_on_enter[pname;false]"):format(y + 0.35,
+				core.formspec_escape(S("Name")), y, W - 2.1, core.formspec_escape(ed.name or ""))
 		end
 		y = y + 1.0
 		fs[#fs + 1] = ("button[0.5,%.2f;2.6,0.8;p_all;%s]button[3.2,%.2f;2.6,0.8;p_cut;%s]button[5.9,%.2f;2.6,0.8;p_cut4;%s]"):format(
@@ -367,51 +398,151 @@ do
 		end
 		return table.concat(fs)
 	end
-	local function show_plan(self, name)
-		editing[name] = self
-		core.show_formspec(name, "rockmech:jumbo_plan", plan_formspec(self))
+	local function show_plan(ed, name)
+		editing[name] = ed
+		core.show_formspec(name, "rockmech:jumbo_plan", plan_formspec(ed))
 	end
+	local function show_jumbo_plan(self, name)
+		local plan = pattern(self)
+		-- 舊存檔的設計圖：周邊孔改成畫在圖上（研發過的照舊自動判定的位置）
+		if not plan.manual then
+			if smooth_of(self.owner) then plan.cells = perimeter(plan.w, plan.h, plan.cells) end
+			plan.manual = true
+		end
+		show_plan({plan = plan, owner = self.owner, jumbo = self}, name)
+	end
+
+	-- 爆破孔設計圖紙：meta plan = "寬,高,格子"、name = 名稱
+	local function paper_plan(stack)
+		local m = stack:get_meta()
+		local w, h, cells = m:get_string("plan"):match("^(%d+),(%d+),([cprn]+)$")
+		w, h = tonumber(w), tonumber(h)
+		if not w or #cells ~= w * h then return nil end
+		return {w = w, h = h, cells = cells, manual = true}, m:get_string("name")
+	end
+	-- 寫到 slot 那格的紙上（一疊空白紙只拿一張來寫，其餘放回物品欄）
+	local function write_paper(player, slot, plan, pname)
+		local inv = player:get_inventory()
+		local st = inv:get_stack("main", slot)
+		if st:get_name() ~= PAPER then return false end
+		local one = ItemStack(PAPER)
+		local m = one:get_meta()
+		m:set_string("plan", ("%d,%d,%s"):format(plan.w, plan.h, plan.cells))
+		pname = (pname or ""):sub(1, 40)
+		m:set_string("name", pname)
+		m:set_string("description", S("Blast hole pattern @1 × @2", ("%d"):format(plan.w), ("%d"):format(plan.h)) .. (pname ~= "" and ("  " .. pname) or ""))
+		st:take_item(1)
+		inv:set_stack("main", slot, one)
+		if not st:is_empty() then
+			local left = inv:add_item("main", st)
+			if not left:is_empty() then core.add_item(player:get_pos(), left) end
+		end
+		return true
+	end
+	rockmech.vehicle_jumbo_paper = {read = paper_plan, write = write_paper}   -- 測試用
+	local function open_paper(itemstack, user, pointed)
+		if not user or not user:is_player() then return itemstack end
+		if pointed and pointed.type == "object" then return itemstack end   -- 對著車：交給車的右鍵（鑽堡讀設計圖）
+		local name = user:get_player_name()
+		local owner = rockmech.account_of and rockmech.account_of(name) or name
+		local plan, pname = paper_plan(itemstack)
+		if not plan then
+			plan = {w = 5, h = 5, cells = preset(5, 5, "cut", smooth_of(owner)), manual = true}
+		end
+		show_plan({plan = plan, owner = owner, slot = user:get_wield_index(), name = pname}, name)
+		return itemstack
+	end
+	core.register_craftitem(PAPER, {
+		description = S("Blast hole pattern sheet") .. "\n" .. S("Right-click to draw; right-click a drill jumbo to load it (a blank sheet copies the jumbo's pattern)"),
+		short_description = S("Blast hole pattern sheet"),
+		inventory_image = "[fill:16x16:#00000000^[fill:12x14:2,1:#f2eedc^[fill:2x2:4,4:#303030^[fill:2x2:7,4:#303030^[fill:2x2:10,4:#303030"
+			.. "^[fill:2x2:4,8:#303030^[fill:2x2:10,8:#303030^[fill:2x2:4,12:#303030^[fill:2x2:7,12:#303030^[fill:2x2:10,12:#303030^[fill:2x2:7,8:#c03020",
+		stack_max = 20,
+		on_secondary_use = open_paper,
+		on_place = function(itemstack, placer, pt)
+			local n = pt and pt.under and core.get_node(pt.under)
+			local nd = n and core.registered_nodes[n.name]
+			if nd and nd.on_rightclick and not (placer and placer:get_player_control().sneak) then
+				return nd.on_rightclick(pt.under, n, placer, itemstack, pt)
+			end
+			return open_paper(itemstack, placer)
+		end,
+	})
+	-- 拿著紙對鑽堡按右鍵：畫好的紙 → 鑽堡換成這張；空白紙 → 把鑽堡的設計圖抄到紙上
+	function def.rightclick(self, clicker)
+		local st = clicker:get_wielded_item()
+		if st:get_name() ~= PAPER then return false end
+		local name = clicker:get_player_name()
+		local plan, pname = paper_plan(st)
+		if plan then
+			self.plan = plan
+			update_hud(self)
+			rockmech.notify(name, S("Drill jumbo now uses pattern @1", S("@1 × @2", ("%d"):format(plan.w), ("%d"):format(plan.h)) .. (pname ~= "" and ("  " .. pname) or "")))
+		else
+			local p = pattern(self)
+			if not p.manual and smooth_of(self.owner) then p = {w = p.w, h = p.h, cells = perimeter(p.w, p.h, p.cells), manual = true} end
+			write_paper(clicker, clicker:get_wield_index(), p, "")
+			rockmech.notify(name, S("Copied the drill jumbo's pattern onto the sheet"))
+		end
+		return true
+	end
+
 	core.register_on_player_receive_fields(function(player, formname, fields)
 		if formname ~= "rockmech:jumbo_plan" then return end
 		local name = player:get_player_name()
-		local self = editing[name]
-		if not self or not self.object:get_pos() then return true end
-		local plan = pattern(self)
+		local ed = editing[name]
+		if not ed then return true end
+		local self = ed.jumbo
+		if self and not self.object:get_pos() then editing[name] = nil; return true end
+		if fields.pname then ed.name = fields.pname end
+		local plan = ed.plan
+		local function set(p)
+			ed.plan = p
+			if self then self.plan = p end
+			plan = p
+		end
 		if fields.quit or fields.ok then
 			editing[name] = nil
-			update_hud(self)
+			if self then update_hud(self)
+			elseif not write_paper(player, ed.slot, plan, ed.name) then
+				rockmech.notify(name, S("The sheet is no longer in that slot; the drawing was not saved"))
+			end
 			return true
 		end
+		local smooth = smooth_of(ed.owner)
 		local function resize(w, h)
 			w, h = math.max(3, math.min(MAX_W, w)), math.max(3, math.min(MAX_H, h))
-			if w ~= plan.w or h ~= plan.h then self.plan = {w = w, h = h, cells = preset(w, h, "cut")} end
+			if w ~= plan.w or h ~= plan.h then set({w = w, h = h, cells = preset(w, h, "cut", smooth), manual = true}) end
 		end
+		local nxt = smooth and NEXT or NEXT_PLAIN
 		for k in pairs(fields) do
 			local i, j = k:match("^c_(%d+)_(%d+)$")
 			if i then
 				local idx = tonumber(j) * plan.w + tonumber(i) + 1
-				plan.cells = plan.cells:sub(1, idx - 1) .. NEXT[plan.cells:sub(idx, idx)] .. plan.cells:sub(idx + 1)
+				if idx <= #plan.cells then
+					plan.cells = plan.cells:sub(1, idx - 1) .. nxt[plan.cells:sub(idx, idx)] .. plan.cells:sub(idx + 1)
+				end
 			end
 		end
 		if fields.w_dec then resize(plan.w - 1, plan.h) end
 		if fields.w_inc then resize(plan.w + 1, plan.h) end
 		if fields.h_dec then resize(plan.w, plan.h - 1) end
 		if fields.h_inc then resize(plan.w, plan.h + 1) end
-		if fields.p_all then plan.cells = preset(plan.w, plan.h, "all") end
-		if fields.p_cut then plan.cells = preset(plan.w, plan.h, "cut") end
-		if fields.p_cut4 then plan.cells = preset(plan.w, plan.h, "cut4") end
-		if fields.p_none then plan.cells = preset(plan.w, plan.h, "none") end
+		if fields.p_all then plan.cells = preset(plan.w, plan.h, "all", smooth) end
+		if fields.p_cut then plan.cells = preset(plan.w, plan.h, "cut", smooth) end
+		if fields.p_cut4 then plan.cells = preset(plan.w, plan.h, "cut4", smooth) end
+		if fields.p_none then plan.cells = preset(plan.w, plan.h, "none", smooth) end
 		local TD = rockmech.cfg.tunnel_design
 		if fields.p_design and TD then
 			local w, h = math.max(3, math.min(MAX_W, math.floor(TD.w + 0.5))), math.max(3, math.min(MAX_H, math.floor(TD.h + 0.5)))
-			self.plan = {w = w, h = h, cells = preset(w, h, "arch")}
+			set({w = w, h = h, cells = preset(w, h, "arch", smooth), manual = true})
 		end
-		if fields.slope then
+		if self and fields.slope then
 			local n = NEXT_SLOPE[self.slope or 0]
 			self.slope = n ~= 0 and n or nil
 			self.slope_ref = nil          -- 換坡度：下一輪起算
 		end
-		show_plan(self, name)
+		show_plan(ed, name)
 		return true
 	end)
 
@@ -448,7 +579,7 @@ do
 			update_hud(self)
 		elseif ctrl.jump and d and not self.drill then
 			self.t_act = 0.5
-			show_plan(self, d:get_player_name())
+			show_jumbo_plan(self, d:get_player_name())
 		end
 	end
 
