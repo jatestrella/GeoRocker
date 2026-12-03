@@ -1858,6 +1858,7 @@ local function register_physics_events(name, intact)
             -- 土（鬆土、表土變的）本來就不是岩石：挖土不算開挖，底下的天然岩面不會因此被當成開挖面判定
             if rockmech.rubble_base[core.get_node(pos).name] ~= rockmech.RUBBLE_SOIL then collapse.mark_excavated(pos) end
             rockmech.shotcrete_uncover(pos)
+            if rockmech.rock_gone then rockmech.rock_gone(pos) end   -- 貼在岩面上的鑽孔（drilling.lua）
             -- 受料倉裡的作業（破碎站、選礦場吃料、倉內碎石往格柵流，crusher.lua 設 collapse.quiet）：
             -- 倉壁有混凝土護坡，碎石怎麼動都不會露出岩面，不排穩定、破壞、應力解（原本一座破碎站一分鐘排一百多次）
             if collapse.quiet > 0 then return end

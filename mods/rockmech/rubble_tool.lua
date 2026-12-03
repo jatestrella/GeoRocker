@@ -111,7 +111,7 @@ local function clear(cells, p1, p2, pname, any)
 	vm:write_to_map(true)
 	if rockmech.jointmesh then rockmech.jointmesh.dirty_box(p1, p2) end
 	if rockmech.map_written then rockmech.map_written(p1, p2) end     -- 穩定液接著流（slurry.lua）
-	for _, p in ipairs(removed) do rockmech.shotcrete_uncover(p) end
+	for _, p in ipairs(removed) do rockmech.shotcrete_uncover(p); if rockmech.rock_gone then rockmech.rock_gone(p) end end
 	for _, p in ipairs(removed) do rockmech.assay.set(p, "air") end      -- VoxelManip 不清 metadata：清掉碎石的成分
 
 	-- 鄰格：緊貼岩石（或其他實心非碎石）的移除點 → 穩定判定與破壞檢查；

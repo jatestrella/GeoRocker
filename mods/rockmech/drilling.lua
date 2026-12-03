@@ -477,25 +477,54 @@ do
 	core.register_node(SURFACE, def)
 end
 
--- 後面的岩石沒了（爆破、碎石、機具、崩落都是直接改方塊，引擎的 attached_node 只管玩家挖）：鑽孔跟著消失，
--- 裝在裡面的藥卷掉在地上（ANFO 散掉）
-core.register_abm({
-	label = "rockmech: 鑽孔後面沒有岩石就消失", nodenames = {"group:rockmech_hole_node"},
-	interval = 2, chance = 1, catch_up = false,
-	action = function(pos, node)
-		local back = vector.add(pos, core.wallmounted_to_dir(node.param2))
-		local bn = core.get_node(back).name
-		if bn == "ignore" or rockmech.lith_of_node[bn] then return end
-		local kind = kind_of(node.name)
-		if kind == SURFACE then     -- 貼面裝藥：貼得住的方塊都可以
-			local bd = core.registered_nodes[bn]
-			if bd and bd.walkable ~= false then return end
+-- 後面的岩石沒了：鑽孔、裝藥孔、ANFO 孔跟著消失，裝在裡面的藥卷掉在地上（ANFO 散掉）。
+-- 引擎的 attached_node 只管玩家挖；爆破、碎石、機具、崩落都是直接改方塊，所以由破壞岩石的地方呼叫 rockmech.rock_gone(pos)：
+-- 岩石的 on_destruct（collapse.lua，set_node／remove_node／挖）、assay.break_rock（VoxelManip 的爆破、崩落）。
+-- 同一 tick 的位置收集起來，下一 tick（岩石已經換掉）一起看旁邊 6 格。貼面裝藥只要後面是貼得住的方塊就留著。
+local function hole_unsupported(pos, node)
+	local bn = core.get_node(vector.add(pos, core.wallmounted_to_dir(node.param2))).name
+	if bn == "ignore" or rockmech.lith_of_node[bn] then return false end
+	if kind_of(node.name) == SURFACE then
+		local bd = core.registered_nodes[bn]
+		if bd and bd.walkable ~= false then return false end
+	end
+	return true
+end
+local function drop_hole(pos, node)
+	local kind = kind_of(node.name)
+	local meta = core.get_meta(pos)
+	local n = meta:get_int("n")
+	local item = meta:get_int("sb") == 1 and SMOOTH or EMULSION
+	core.remove_node(pos)
+	if (kind == CHARGED or kind == SURFACE or kind == ANFO_PRIMED) and n > 0 then core.add_item(pos, ItemStack(item .. " " .. n)) end
+end
+local SIX = {{x = 1, y = 0, z = 0}, {x = -1, y = 0, z = 0}, {x = 0, y = 1, z = 0}, {x = 0, y = -1, z = 0}, {x = 0, y = 0, z = 1}, {x = 0, y = 0, z = -1}}
+local gone_q = {}
+local function flush_gone()
+	local q = gone_q
+	gone_q = {}
+	for _, rock in pairs(q) do
+		for _, d in ipairs(SIX) do
+			local p = vector.add(rock, d)
+			local node = core.get_node(p)
+			if core.get_item_group(node.name, "rockmech_hole_node") > 0
+					and vector.equals(vector.add(p, core.wallmounted_to_dir(node.param2)), rock) and hole_unsupported(p, node) then
+				drop_hole(p, node)
+			end
 		end
-		local meta = core.get_meta(pos)
-		local n = meta:get_int("n")
-		local item = meta:get_int("sb") == 1 and SMOOTH or EMULSION
-		core.remove_node(pos)
-		if (kind == CHARGED or kind == SURFACE or kind == ANFO_PRIMED) and n > 0 then core.add_item(pos, ItemStack(item .. " " .. n)) end
+	end
+end
+function rockmech.rock_gone(pos)
+	local p = vector.round(pos)
+	if not next(gone_q) then core.after(0, flush_gone) end
+	gone_q[core.hash_node_position(p)] = p
+end
+-- 舊存檔裡已經懸空的孔：每個 mapblock 只清一次
+core.register_lbm({
+	label = "rockmech: 清掉懸空的鑽孔", name = "rockmech:orphan_holes_1", nodenames = {"group:rockmech_hole_node"},
+	run_at_every_load = false,
+	action = function(pos, node)
+		if hole_unsupported(pos, node) then drop_hole(pos, node) end
 	end,
 })
 

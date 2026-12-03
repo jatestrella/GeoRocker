@@ -185,6 +185,7 @@ end
 -- 岩石（pos 的 node）破碎 → 滿格碎石名稱, 成分。成分要在移除岩石之前讀（被搬動過的礦石岩塊有 metadata）
 function A.break_rock(pos, node)
 	local c = A.get(pos, node)
+	if rockmech.rock_gone then rockmech.rock_gone(pos) end   -- 貼在岩面上的鑽孔跟著消失（下一 tick 看，drilling.lua）
 	return rockmech.rubble_with_level(rockmech.rubble_for(node.name), rockmech.RUBBLE_LEVELS, A.p2(c)), c
 end
 -- 從 metadata 的表（after_dig_node 的 oldmetadata、掉落方塊的 self.meta）和 node 取成分
