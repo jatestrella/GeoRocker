@@ -556,8 +556,9 @@ rockmech.career_npcs = BOOTHS
 rockmech.career_tent_z = TENT_Z
 rockmech.career_vendor_spots = VENDOR_SPOTS
 
--- 商店：卡片（跟研發頁一樣的格子），一頁 PER 張，上面的頁籤和 ◀ ▶ 翻頁（不用捲動）
-local shop_page = {}        -- 玩家名稱 → 正在看第幾頁
+-- 商店：卡片（跟研發頁一樣的格子），上面是分類頁籤（config.shop_tabs）；一類超過 PER 張才在那一類裡用 ◀ ▶ 翻頁
+-- 「頁」＝（頁籤, 第幾頁）攤平成一串，滾輪一格換一頁，翻到最後一頁再往下就到下一個頁籤
+local shop_page = {}        -- 玩家名稱 → 正在看攤平後的第幾頁
 local COLS, ROWS = 4, 3
 local PER = COLS * ROWS
 local CW, CH = 3.4, 3.9     -- 卡片格（含間隔）
@@ -570,6 +571,56 @@ local function shop_list(kind)
 	end
 	return list
 end
+-- 頁籤：{{label, items = {cfg.shop 的索引…}}…}。沒有 kind（舊版：一個人什麼都賣）就一攤一個頁籤
+local BOOTH_ORDER = {"vehicle", "blast", "tools", "civil", "geo", "geotech"}
+local function shop_tabs(kind)
+	local list = shop_list(kind)
+	if not kind then
+		local tabs, used = {}, {}
+		for _, k in ipairs(BOOTH_ORDER) do
+			local t = {label = BOOTHS[k].title, items = {}}
+			for _, i in ipairs(list) do if cfg.shop[i].shop == k then t.items[#t.items + 1] = i; used[i] = true end end
+			if #t.items > 0 then tabs[#tabs + 1] = t end
+		end
+		local rest = {label = S("Other"), items = {}}
+		for _, i in ipairs(list) do if not used[i] then rest.items[#rest.items + 1] = i end end
+		if #rest.items > 0 then tabs[#tabs + 1] = rest end
+		return tabs
+	end
+	local defs = rockmech.config.shop_tabs and rockmech.config.shop_tabs[kind]
+	if not defs then return {{label = "", items = list}} end
+	local idx = {}
+	for _, i in ipairs(list) do idx[cfg.shop[i].key] = i end
+	local tabs, used = {}, {}
+	for _, d in ipairs(defs) do
+		local t = {label = S(d[1]), items = {}}
+		for _, key in ipairs(d[2]) do
+			local i = idx[key]
+			if i and not used[i] then used[i] = true; t.items[#t.items + 1] = i end
+		end
+		if #t.items > 0 then tabs[#tabs + 1] = t end
+	end
+	local rest = {label = S("Other"), items = {}}
+	for _, i in ipairs(list) do if not used[i] then rest.items[#rest.items + 1] = i end end
+	if #rest.items > 0 then tabs[#tabs + 1] = rest end
+	if #list <= PER then          -- 一頁放得下就不分頁籤（順序照頁籤排）
+		local one = {label = "", items = {}}
+		for _, t in ipairs(tabs) do for _, i in ipairs(t.items) do one.items[#one.items + 1] = i end end
+		return {one}
+	end
+	return tabs
+end
+rockmech.shop_tabs = shop_tabs       -- /god 的物品頁（godshop.lua）也照這個排
+rockmech.shop_booths = BOOTH_ORDER
+-- 攤平：{{tab, page, pages}…}
+local function shop_views(tabs)
+	local v = {}
+	for ti, t in ipairs(tabs) do
+		local pages = math.max(1, math.ceil(#t.items / PER))
+		for p = 1, pages do v[#v + 1] = {tab = ti, page = p, pages = pages} end
+	end
+	return v
+end
 local function shop_form(name, kind)
 	local E = core.formspec_escape
 	local booth = BOOTHS[kind]
@@ -579,27 +630,36 @@ local function shop_form(name, kind)
 	local head = team and S("@1   Team @2 funds $@3", who, team, money)
 		or (rockmech.has_account(name) or not cfg.teacher) and S("@1   Funds $@2", who, money)      -- 不是教學地圖：沒有「等老師分組」
 		or S("@1   You are not in a team yet; you will have funds once the teacher assigns you to a team", who)
-	local list = shop_list(kind)
-	local pages = math.max(1, math.ceil(#list / PER))
+	local tabs = shop_tabs(kind)
+	local views = shop_views(tabs)
+	local pages = #views
 	local pg = math.max(1, math.min(pages, shop_page[name] or 1))
 	shop_page[name] = pg
+	local view = views[pg]
+	local tab = tabs[view.tab]
+	local list = {}
+	for n = 1, PER do list[n] = tab.items[(view.page - 1) * PER + n] end
 	local W = 0.5 + COLS * CW + 0.2 + (pages > 1 and 0.5 or 0)
-	local y0 = pages > 1 and 2.0 or 1.3
+	local y0 = #tabs > 1 and 2.0 or 1.3
 	local H = y0 + ROWS * CH + 0.3
 	local out = {("formspec_version[6]size[%g,%g]"):format(W, H)}
 	-- 滾輪翻頁：整個畫面包在不會動的捲動區（係數 0）裡，滾輪只改右邊捲軸的值（一格＝一頁），伺服器收到就換頁
 	if pages > 1 then out[#out + 1] = ("scroll_container[0,0;%g,%g;pg_scroll;vertical;0]"):format(W - 0.5, H) end
 	out[#out + 1] = ("label[0.5,0.6;%s]"):format(E(head))
-	if pages > 1 then   -- 頁籤：◀ 1 2 3 ▶
-		out[#out + 1] = ("button[0.5,1.0;0.8,0.7;pg_prev;◀]"):format()
-		for k = 1, pages do
-			out[#out + 1] = ("style[pg_%d;bgcolor=%s]button[%g,1.0;0.8,0.7;pg_%d;%d]"):format(k, k == pg and "#c08020" or "#3a3e44", 0.5 + k * 0.9, k, k)
+	if #tabs > 1 then   -- 分類頁籤
+		local tw = math.min(2.2, (COLS * CW - 0.3) / #tabs)
+		for k, t in ipairs(tabs) do
+			out[#out + 1] = ("style[tab_%d;bgcolor=%s]button[%g,1.0;%g,0.7;tab_%d;%s]"):format(k, k == view.tab and "#c08020" or "#3a3e44",
+				0.5 + (k - 1) * tw, tw - 0.1, k, E(t.label))
 		end
-		out[#out + 1] = ("button[%g,1.0;0.8,0.7;pg_next;▶]"):format(0.5 + (pages + 1) * 0.9)
-		out[#out + 1] = ("label[%g,1.35;%s]"):format(0.7 + (pages + 2) * 0.9, E(S("Page @1 / @2", tostring(pg), tostring(pages))))
+	end
+	if view.pages > 1 then   -- 這一類裡翻頁：放在標題那一行右邊
+		local x = 0.5 + COLS * CW - 3.2
+		out[#out + 1] = ("button[%g,0.25;0.8,0.6;pg_prev;◀]label[%g,0.55;%s]button[%g,0.25;0.8,0.6;pg_next;▶]"):format(
+			x, x + 0.95, E(S("Page @1 / @2", tostring(view.page), tostring(view.pages))), x + 2.2)
 	end
 	for n = 1, PER do
-		local i = list[(pg - 1) * PER + n]
+		local i = list[n]
 		if not i then break end
 		local it = cfg.shop[i]
 		local col, row = (n - 1) % COLS, math.floor((n - 1) / COLS)
@@ -656,13 +716,15 @@ core.register_on_player_receive_fields(function(player, formname, fields)
 	local pg = shop_page[name] or 1
 	local turn = fields.pg_prev and pg - 1 or fields.pg_next and pg + 1
 	for key in pairs(fields) do
-		local k = tonumber(key:match("^pg_(%d+)$"))
-		if k then turn = k end
+		local k = tonumber(key:match("^tab_(%d+)$"))
+		if k then
+			for vi, v in ipairs(shop_views(shop_tabs(kind))) do if v.tab == k then turn = vi; break end end
+		end
 	end
 	local ev = fields.pg_scroll and core.explode_scrollbar_event(fields.pg_scroll)
 	if ev and ev.type == "CHG" and ev.value + 1 ~= pg then turn = ev.value + 1 end     -- 滾輪／拖捲軸
 	if turn then
-		local pages = math.max(1, math.ceil(#shop_list(kind) / PER))
+		local pages = #shop_views(shop_tabs(kind))
 		shop_page[name] = (turn - 1) % pages + 1
 		core.show_formspec(name, SHOP, shop_form(name, kind))
 		return true

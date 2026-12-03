@@ -2573,3 +2573,31 @@ Drill jumbo now uses pattern @1=鑽堡換成設計圖 @1
 @1 × @2=@1 × @2
 Copied the drill jumbo's pattern onto the sheet=已把鑽堡的設計圖抄到紙上
 The sheet is no longer in that slot; the drawing was not saved=那一格已經不是這張紙，沒有存到
+
+### shop tabs (config.shop_tabs)
+Other=其他
+Hand tools=手工具
+Woodwork=木作
+Water lines=給水
+Diaphragm wall=連續壁
+Drones=無人機
+Support=支撐
+Survey=測量
+Testing=試驗
+Transport=運輸
+Earthmoving=土方
+Drill & blast=鑽爆
+Tunnel support=隧道支撐
+Site vehicles=工程車
+Crew & radio=人員與通訊
+ANFO supplies=ANFO
+Rock drilling=鑽孔
+
+### godshop.lua
+Shop=商店
+Vehicles=車輛
+Blasting=爆破
+Hardware=五金
+Mining=採礦
+Geology=地質
+Geotech=大地

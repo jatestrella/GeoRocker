@@ -2271,3 +2271,31 @@ Drill jumbo now uses pattern @1=
 @1 × @2=
 Copied the drill jumbo's pattern onto the sheet=
 The sheet is no longer in that slot; the drawing was not saved=
+
+### shop tabs (config.shop_tabs)
+Other=
+Hand tools=
+Woodwork=
+Water lines=
+Diaphragm wall=
+Drones=
+Support=
+Survey=
+Testing=
+Transport=
+Earthmoving=
+Drill & blast=
+Tunnel support=
+Site vehicles=
+Crew & radio=
+ANFO supplies=
+Rock drilling=
+
+### godshop.lua
+Shop=
+Vehicles=
+Blasting=
+Hardware=
+Mining=
+Geology=
+Geotech=

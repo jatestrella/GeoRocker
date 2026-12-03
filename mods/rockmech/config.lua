@@ -204,6 +204,7 @@ config.shop = {
 	{key = "plant", shop = "civil", item = "rockmech:plant", label = TR("Pre-sorting plant"), price = 30000},
 	-- 拌合廠（batching.lua，單機版）：自己的碎石＋水泥＋水拌混凝土
 	{key = "batch_plant", shop = "civil", item = "rockmech:batch_plant", label = TR("Batching plant"), price = 60000, solo = true},
+	{key = "cement", shop = "civil", item = "rockmech:cement", label = TR("Cement"), price = 4000, count = 10, solo = true},      -- 每包 1 t（$400/t）
 	-- 提金廠：先關掉（2026-11-14，鐵帽的金直接在破碎站算錢；以後改做堆浸場）。要開回來：取消註解，並把 goldplant.lua 的 ENABLED 設成 true
 	-- {key = "gold_plant", shop = "civil", item = "rockmech:gold_plant", label = TR("Gold plant"), price = 120000, needs_gold = true},
 	{key = "belt", shop = "civil", item = "rockmech:belt", label = TR("Conveyor belt"), price = 1000, count = 10},
@@ -263,14 +264,13 @@ config.shop = {
 	{key = "fea_tablet", shop = "geotech", item = "rockmech:fea_tablet", label = TR("Numerical analysis tablet"), price = 3000},
 	{key = "stress_cell", shop = "geotech", item = "rockmech:stress_cell", label = TR("Borehole stress cell"), price = 12000},
 	{key = "timber_post", shop = "tools", item = "rockmech:timber_post", label = TR("Timber post"), price = 200, count = 10},
-	{key = "steel_set", shop = "tools", item = "rockmech:steel_set", label = TR("Light H-beam"), price = 2000, count = 10},      -- H200（原本的鋼支保）
+	{key = "steel_set", shop = "geotech", item = "rockmech:steel_set", label = TR("Light H-beam"), price = 2000, count = 10},      -- H200（原本的鋼支保）
 	-- 擋土（retain.lua）：鋼板樁（SP-III，寬 1 m、長 9 m）；H 型鋼輕型 H200、重型 H300（每支 1 m，支柱、橫撐都用）
 	{key = "sheet_pile", shop = "tools", item = "rockmech:sheet_pile", label = TR("Sheet pile"), price = 2500, count = 5},
 	-- 單機版（solo = true 的只在單機地圖賣）：皂土＋自來水（每包調 1 m³，水費 rockmech_water_fee）；調好的穩定液單機版比較貴（solo_price）
 	{key = "slurry", shop = "tools", item = "rockmech:slurry_m3", label = TR("Bentonite slurry"), price = 500, solo_price = 800, count = 10},
 	{key = "bentonite", shop = "tools", item = "rockmech:bentonite", label = TR("Bentonite"), price = 300, count = 10, solo = true},
 	{key = "water_pipe", shop = "tools", item = "rockmech:water_pipe", label = TR("Water pipe"), price = 500, count = 10, solo = true},
-	{key = "cement", shop = "tools", item = "rockmech:cement", label = TR("Cement"), price = 4000, count = 10, solo = true},      -- 每包 1 t（$400/t）
 	{key = "slurry_tank", shop = "tools", item = "rockmech:slurry_tank", label = TR("Slurry tank"), price = 20000},
 	{key = "slurry_pipe", shop = "tools", item = "rockmech:slurry_pipe", label = TR("Slurry pipe"), price = 500, count = 10},
 	{key = "slurry_outlet", shop = "tools", item = "rockmech:slurry_outlet", label = TR("Slurry outlet"), price = 3000},
@@ -282,8 +282,8 @@ config.shop = {
 	{key = "tremie_frame", shop = "tools", item = "rockmech:tremie_frame", label = TR("Tremie frame"), price = 3000},
 	{key = "rebar_cage", shop = "tools", item = "rockmech:rebar_cage", label = TR("Rebar cage"), price = 3000},              -- 一片 1 m 寬、整欄深
 	{key = "guide_wall", shop = "tools", item = "rockmech:guide_wall", label = TR("Guide wall"), price = 3000, count = 20},  -- 每個一格（1 m 見方、2 m 深）
-	{key = "strut", shop = "tools", item = "rockmech:strut", label = TR("Heavy H-beam"), price = 4000, count = 10},      -- H300（原本的內支撐）
-	{key = "steel_arch", shop = "tools", item = "rockmech:steel_arch", label = TR("Steel arch"), price = 1500, count = 10},   -- H150 鋼拱支保（steelarch.lua）
+	{key = "strut", shop = "geotech", item = "rockmech:strut", label = TR("Heavy H-beam"), price = 4000, count = 10},      -- H300（原本的內支撐）
+	{key = "steel_arch", shop = "geotech", item = "rockmech:steel_arch", label = TR("Steel arch"), price = 1500, count = 10},   -- H150 鋼拱支保（steelarch.lua）
 	{key = "timber_plank", shop = "tools", item = "rockmech:timber_plank", label = TR("Timber plank"), price = 100, count = 10},
 	{key = "timber_slab", shop = "tools", item = "rockmech:timber_slab", label = TR("Timber slab"), price = 100, count = 10},
 	{key = "drone", shop = "tools", item = "rockmech:drone_remote", label = TR("Drone"), price = 2000},
@@ -299,6 +299,37 @@ config.shop = {
 	{key = "vent_duct", shop = "civil", item = "rockmech:vent_duct", label = TR("Ventilation duct"), price = 500, count = 10},
 	{key = "locker", shop = "tools", item = "rockmech:locker", label = TR("Locker"), price = 200},
 	{key = "waste_bin", shop = "tools", item = "rockmech:waste_bin", label = TR("Waste bin"), price = 200, solo = true},
+}
+
+-- 商店的頁籤（career.lua；/god 的物品頁也照這個排）：每攤 {頁籤名稱, {商品 key…}}，頁籤裡照這裡的順序。
+-- 只算那一攤真的有賣的（shop 一樣、這張地圖有賣）；沒列到的放最後的「其他」；沒有頁籤的攤子不分頁籤。
+-- 爆破器材行的車輛在村莊改由車輛商賣（career.lua BLAST_VEHICLES），所以兩邊都列
+config.shop_tabs = {
+	tools = {
+		{TR("Hand tools"), {"pick", "shovel", "axe", "gas_detector", "work_light", "broadcast_radio", "camp_flag", "locker", "waste_bin", "yard_sign"}},
+		{TR("Woodwork"), {"timber_post", "timber_plank", "timber_slab", "sawbench", "workbench"}},
+		{TR("Water lines"), {"water_pipe", "water_pump", "water_booster", "drain"}},
+		{TR("Diaphragm wall"), {"slurry", "bentonite", "slurry_tank", "slurry_pipe", "slurry_outlet", "tremie_frame", "rebar_cage", "guide_wall", "sheet_pile"}},
+		{TR("Drones"), {"drone", "drone_cmd", "rain_gauge"}},
+	},
+	geotech = {
+		{TR("Support"), {"bolt", "shotcrete", "steel_arch", "steel_set", "strut"}},
+		{TR("Survey"), {"survey_stake", "tunnel_laser", "survey_prism"}},
+		{TR("Testing"), {"schmidt", "point_load", "flatjack", "stress_cell", "fea_tablet"}},
+	},
+	vehicle = {
+		{TR("Transport"), {"cart", "suv", "truck", "lowboy", "heavyhaul", "haul"}},
+		{TR("Earthmoving"), {"excavator", "dozer", "breaker_kit", "excavator_big", "miner"}},
+		{TR("Drill & blast"), {"drillrig", "jumbo", "charger", "anfotruck", "bulktruck"}},
+		{TR("Tunnel support"), {"bolter", "sprayer", "erector", "support_rig"}},
+		{TR("Site vehicles"), {"crane", "aerial", "corerig", "masago", "mixer"}},
+		{TR("Crew & radio"), {"operator", "ahs_module", "radio"}},
+	},
+	blast = {
+		{TR("Explosives"), {"emulsion", "smooth_cartridge", "detonator", "blast_plan"}},
+		{TR("ANFO supplies"), {"ammonium_nitrate", "diesel", "mix_trough", "anfotruck", "bulktruck"}},
+		{TR("Rock drilling"), {"drill", "drillrig", "jumbo", "charger"}},
+	},
 }
 
 -- 引擎額定功率（kW，fuel.lua 算油耗）：沒列的車不耗油（手推車靠人推）
