@@ -45,6 +45,21 @@ local function random_spot(box)
 		end
 	end
 end
+-- 打招呼：玩家走到銷售員旁邊，其中一位說一句（同一個玩家 GREET_GAP 秒內只招呼一次，不會三個人一起講）；
+-- 平常的台詞（右鍵、自己蹦一句）在 npc_lines.lua
+local GREET_GAP = 90
+local GREETINGS = {S("Welcome!"), S("Welcome! Looking for a vehicle today?"), S("Hello, take your time looking around.")}
+local greeted = {}      -- 玩家 → 上次被招呼的時間
+local function greet(o, player)
+	local name = player:get_player_name()
+	local now = core.get_us_time() / 1e6
+	if greeted[name] and now - greeted[name] < GREET_GAP then return end
+	greeted[name] = now
+	if not rockmech.npc_say then return end
+	local info = core.get_player_information(name)
+	rockmech.npc_say(o, player, core.get_translated_string(info and info.lang_code ~= "" and info.lang_code or "zh_TW", GREETINGS[math.random(#GREETINGS)]))
+end
+core.register_on_leaveplayer(function(player) greeted[player:get_player_name()] = nil end)
 local function yaw_to(from, to) return (math.atan2 or math.atan)(-(to.x - from.x), to.z - from.z) end
 
 local objs = {}
@@ -99,6 +114,7 @@ core.register_entity(NPC, {
 				self.tgt = nil
 				stop()
 				self.object:set_yaw(yaw_to(pos, pp))
+				greet(self.object, p)
 				return
 			end
 		end

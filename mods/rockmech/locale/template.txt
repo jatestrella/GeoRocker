@@ -2302,3 +2302,17 @@ Geotech=
 
 ### dealer_sales.lua
 Salesperson=
+Just a little short of my quota this month...=
+Standing all day kills my feet.=
+Act like a customer, the manager is watching.=
+Looking for a vehicle? Ask me anything.=
+A dump truck holds 12 m³; a haul truck holds 36.=
+Put a breaker on an excavator and it breaks rock without blasting.=
+The stronger the rock, the longer the breaker takes.=
+The vehicle you buy waits in the yard out front.=
+Hire an operator and the excavator digs and loads by itself.=
+The jumbo drills the whole face from your pattern.=
+One support rig bolts, sets arches and sprays shotcrete.=
+Welcome!=
+Welcome! Looking for a vehicle today?=
+Hello, take your time looking around.=

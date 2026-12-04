@@ -33,6 +33,7 @@ local own = {
 	["rockmech:npc_analyst"] = {S("My last forecast? Let's not talk about it."), S("Past performance does not guarantee future results.")},
 	["rockmech:npc_buyer"] = {S("The plant burns two thousand tons a day."), S("Our boilers do not like shale.")},
 	["rockmech:vendor_geotech"] = {S("I heard someone took ten years to pass the engineer exam.")},
+	["rockmech:dealer_sales"] = {S("Just a little short of my quota this month..."), S("Standing all day kills my feet."), S("Act like a customer, the manager is watching.")},
 }
 
 local LINES = {
@@ -40,6 +41,15 @@ local LINES = {
 		S("What do you need? Trucks, excavators, dozers, all here."),
 		S("Every machine burns diesel. Count the fuel bill."),
 		S("Keep loaded trucks off steep ramps."),
+	},
+	-- 車輛商的銷售員（dealer_sales.lua）
+	["rockmech:dealer_sales"] = {
+		S("Looking for a vehicle? Ask me anything."),
+		S("A dump truck holds 12 m³; a haul truck holds 36."),
+		S("Put a breaker on an excavator and it breaks rock without blasting."),
+		S("The stronger the rock, the longer the breaker takes."),
+		S("The vehicle you buy waits in the yard out front."),
+		S("Hire an operator and the excavator digs and loads by itself."),
 	},
 	["rockmech:vendor_blast"] = {
 		S("Stay well back from the face when you fire."),
@@ -144,6 +154,9 @@ if cfg.career and not cfg.stockyard and ((cfg.teacher and cfg.coal_seam and cfg.
 	more("rockmech:npc_buyer", {S("The coal yard pays less. Load the train yourself and you get more.")})
 	more("rockmech:npc_analyst", {S("The coal yard pays a pit-head price. The train pays full price."), S("No trains at night. Stockpile your coal.")})
 	more("rockmech:vendor_civil", {S("The coal yard buys any time, but not at full price.")})
+end
+if cfg.solo then
+	more("rockmech:dealer_sales", {S("The jumbo drills the whole face from your pattern."), S("One support rig bolts, sets arches and sprays shotcrete.")})
 end
 LINES.chatter, LINES.own_chatter = chatter, own     -- 不是實體名稱（npc_talk.lua 會跳過）
 return LINES
