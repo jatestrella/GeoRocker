@@ -257,9 +257,12 @@ local function sort_rows(meta, ore)
 		if math.abs(v - T) < 1e-9 then idx = i end
 	end
 	local c = meta:get_float("last_c")
-	return ("label[0.5,1.8;%s]dropdown[2.4,1.45;1.4,0.7;cutoff;%s;%d;false]"):format(core.formspec_escape(S("Cutoff grade")), table.concat(list, ","), idx)
-		.. (c > 0 and ("label[4.1,1.8;%s]"):format(core.formspec_escape(S("Last feed @1 Cu: rejected @2, copper lost @3",
-			("%.2f%%"):format(c * 100), ("%.0f%%"):format(meta:get_float("last_w") * 100), ("%.0f%%"):format(meta:get_float("last_l") * 100)))) or "")
+	-- 第二行：還沒進料是說明，進過料是最近一批的結果（拋掉多少量、銅回收多少）
+	local line = c > 0 and S("Last feed @1 Cu: @2 of the rock rejected, copper recovery @3",
+			("%.2f%%"):format(c * 100), ("%.0f%%"):format(meta:get_float("last_w") * 100), ("%.0f%%"):format((1 - meta:get_float("last_l")) * 100))
+		or S("Rock below the cutoff grade is rejected whole")
+	return ("label[0.5,1.8;%s]dropdown[2.4,1.45;1.4,0.7;cutoff;%s;%d;false]label[0.5,2.4;%s]"):format(core.formspec_escape(S("Cutoff grade")),
+		table.concat(list, ","), idx, core.formspec_escape(line))
 end
 
 local function formspec(pos)
@@ -267,8 +270,9 @@ local function formspec(pos)
 	local ore = ore_of(meta)
 	local parts = info(meta)
 	local stopped = meta:get_int("stopped") == 1
+	local dy = ore.metal and 0.6 or 0          -- 銅多一行（門檻品位的說明或最近進料的結果）
 	return table.concat({
-		"formspec_version[6]size[9,4.5]",
+		("formspec_version[6]size[9,%g]"):format(4.5 + dy),
 		("label[0.5,0.6;%s]"):format(core.formspec_escape(title(ore, stopped))),
 		("button[6,0.2;2.6,0.8;toggle;%s]"):format(core.formspec_escape(stopped and S("Start") or S("Stop"))),
 		("label[0.5,1.2;%s]"):format(core.formspec_escape(S("Capacity: @1 t/s   Loading: @2 t/s", ("%g"):format(cfg.plant_rate), ("%g"):format(cfg.plant_load_rate)))),
@@ -277,9 +281,9 @@ local function formspec(pos)
 			("%.0f"):format(rockmech.eff_plant_misplaced(meta:get_string("owner")) * 100), side_label(SIDES[1], ore)))),
 		rockmech.multi_ore() and ("label[3.2,0.6;%s]"):format(core.formspec_escape(S("Sorts:"))) or "",
 		rockmech.ore_dropdown(4.2, 0.2, 1.7, "ore", ore),
-		("label[0.5,2.5;%s]"):format(core.formspec_escape(parts[1])),
-		("label[0.5,3.1;%s]"):format(core.formspec_escape(parts[2])),
-		("label[0.5,3.7;%s]"):format(core.formspec_escape(S("When a truck or haul truck stands still within @1 m of a loading boom, the boom swings over and loads it", ("%g"):format(cfg.plant_reach)))),
+		("label[0.5,%g;%s]"):format(2.5 + dy, core.formspec_escape(parts[1])),
+		("label[0.5,%g;%s]"):format(3.1 + dy, core.formspec_escape(parts[2])),
+		("label[0.5,%g;%s]"):format(3.7 + dy, core.formspec_escape(S("When a truck or haul truck stands still within @1 m of a loading boom, the boom swings over and loads it", ("%g"):format(cfg.plant_reach)))),
 	})
 end
 
