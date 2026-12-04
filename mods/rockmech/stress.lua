@@ -615,6 +615,20 @@ local function district(cu, i, j)
 	cache[key] = d
 	return d
 end
+-- (x, z) 離最近一根斑岩體的礦帶邊緣多遠（m，地表；礦帶 = 核心＋絹英岩化帶 ≈ 1.5R，橢圓取長軸）。
+-- 小鎮選址用（career.lua）：露天坑會從礦帶往外擴，小鎮要留距離
+function stress.cu_clearance(cu, x, z)
+	local C = cu.cell
+	local ci, cj = math.floor(x / C + 0.5), math.floor(z / C + 0.5)
+	local best = math.huge
+	for i = ci - 1, ci + 1 do for j = cj - 1, cj + 1 do
+		for _, B in ipairs(district(cu, i, j)) do
+			local d = math.sqrt((x - B.x0) ^ 2 + (z - B.z0) ^ 2) - 1.5 * B.R * math.sqrt(B.asp or 1)
+			if d < best then best = d end
+		end
+	end end
+	return best
+end
 -- (x, z) 附近（32 m 一塊，有記住）可能碰得到的斑岩體：軸線（地表上 60 m … 地表下 400 m）離這塊 3.1R + 23 m 以內
 local TILE_CU = 32
 function stress.cu_near(cu, x, z)

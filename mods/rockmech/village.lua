@@ -134,10 +134,13 @@ end
 -- 看主街那條帶子（沿街 ±STREET_HALF、兩側 ±20 m 放街屋，每 8 m 取樣）高差最小的，東西向、南北向取比較平的；
 -- 離出生點遠一點扣一點分。V.plan 的主街也照沿線比較平的方向，兩邊一致
 -- cx, cz：找的範圍的中心（沒給：出生點）；分數加上離中心的距離
-function V.site(ground, R, cx, cz)
+-- ok(x, z)（可省）：候選點能不能當小鎮中心（銅礦地圖：離礦體夠遠，career.lua）；都不行就照原本挑最平的
+V.FOOT = STREET_HALF + 30      -- 小鎮佔地的半徑（主街半長＋兩側店家），選址避開東西用
+function V.site(ground, R, cx, cz, ok)
 	R = R or 500
 	cx, cz = cx or 0, cz or 0
 	local best, bx, bz
+	local best2, bx2, bz2      -- 不管 ok 的最佳
 	local function strip(x, z, ax)
 		local lo, hi = math.huge, -math.huge
 		for a = -STREET_HALF, STREET_HALF, 8 do for b = -20, 20, 8 do
@@ -150,9 +153,11 @@ function V.site(ground, R, cx, cz)
 		if dx * dx + dz * dz <= R * R then
 			local x, z = cx + dx, cz + dz
 			local score = math.min(strip(x, z, true), strip(x, z, false)) + math.sqrt(dx * dx + dz * dz) / 100
-			if not best or score < best then best, bx, bz = score, x, z end
+			if not best2 or score < best2 then best2, bx2, bz2 = score, x, z end
+			if (not ok or ok(x, z)) and (not best or score < best) then best, bx, bz = score, x, z end
 		end
 	end end
+	if not best then bx, bz = bx2, bz2 end
 	return bx or cx, bz or cz
 end
 
@@ -282,6 +287,7 @@ function V.plan(ground, seed, cx, cz, strike)
 		end
 	end
 	for _, spec in ipairs(V.LOTS) do
+	if not (V.skip and V.skip[spec.kind]) then      -- 不蓋的店（有堆置處的地圖沒有收煤站，career.lua 設 V.skip）
 		local placed = not spec.outer and place_on_street(spec) or nil
 		-- 最外圍：離中心最遠那家店再往外 10 m 以上
 		local min_d2 = 0
@@ -346,6 +352,7 @@ function V.plan(ground, seed, cx, cz, strike)
 			for k in pairs(road_cells({seg, link})) do cells[k] = true end
 			placed.rx, placed.rz = nil, nil
 		end
+	end
 	end
 	return {roads = roads, lots = lots, cx = cx, cz = cz}
 end

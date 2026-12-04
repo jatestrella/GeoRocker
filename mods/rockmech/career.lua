@@ -1538,8 +1538,17 @@ local function village_prepare(done, progress)
 		-- 出生點 500 m 內最平的地點（有地圖邊緣的山就留在山腳內 100 m）
 		local vs = cfg.village_site
 		local vx, vz
-		if vs then vx, vz = V.site(ground, 120, vs.x, vs.z)             -- 地圖指定小鎮在哪一帶（穿山地圖：北邊的谷地）
-		else vx, vz = V.site(ground, cfg.map_edge and math.min(500, cfg.map_edge.foot - 100) or 500) end
+		-- 斑岩銅礦：小鎮離礦帶邊緣至少「礦體距離」（rockmech_copper_districts 的第 4 個數 + 25 m），露天坑往外擴才不會挖到小鎮
+		local cu = cfg.strata and cfg.strata.cu
+		local ok
+		if cu then
+			local need = V.FOOT + (cu.dist or 40) + 25
+			ok = function(x, z) return rockmech.stress.cu_clearance(cu, x, z) >= need end
+		end
+		-- 有堆置處的地圖不蓋收煤站：小鎮不留那塊地
+		V.skip = cfg.camp_crusher == false and {crusher = true} or nil
+		if vs then vx, vz = V.site(ground, 120, vs.x, vs.z, ok)             -- 地圖指定小鎮在哪一帶（穿山地圖：北邊的谷地）
+		else vx, vz = V.site(ground, cfg.map_edge and math.min(500, cfg.map_edge.foot - 100) or 500, nil, nil, ok) end
 		-- 單面山地形：主街沿地層走向（小鎮沿走向的谷地發展）；其他地形照起伏小的方向
 		local strike = cfg.terrain and cfg.terrain.mode == "cap" and cfg.strata and cfg.strata.dipdir_deg and (cfg.strata.dipdir_deg + 90) or nil
 		P = V.plan(ground, cfg.strata and cfg.strata.prov and cfg.strata.prov.seed or 0, vx, vz, strike)

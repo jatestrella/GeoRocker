@@ -1,11 +1,13 @@
 -- rockmech/stockyard.lua
--- 煤礦堆置處（rockmech_stockyard = true 的地圖，取代小鎮的收煤站）：玩家自己插「堆置處告示牌」劃一塊地，把煤倒在上面；
--- 白天不定期有煤商開小貨車從地磅站（haulroad.lua）沿路開來，停在煤堆旁邊，人下車講幾句話，挖走不定量的煤、付錢，再開走。
+-- 礦石堆置處（rockmech_stockyard = true 的地圖，取代小鎮的收煤站）：玩家自己插「堆置處告示牌」劃一塊地，把礦倒在上面；
+-- 白天不定期有買家（煤礦是煤商，其他礦是礦商）開小貨車從地磅站（haulroad.lua）沿路開來，停在礦堆旁邊，人下車講幾句話，
+-- 挖走不定量的礦、付錢，再開走。收哪一種礦：地圖的主要礦，多種礦的地圖在視窗裡選（y.ore）。
+-- 遊戲不做精煉：金屬礦（銅）照礦堆的含銅量計價，跟煤照純煤噸數一樣（售價是每噸純礦／每噸含銅）。
 --   範圍：以告示牌為中心往外 size × size m（10／16／24），範圍裡至少要有一格壓到道路（小鎮的路或往電廠的路），
 --     買家的車才開得到。一個帳戶一處；外框在告示牌附近用粒子線畫出來（沒有圍籬，不擋車）。
 --   售價：玩家自己訂（每噸純煤）。買家的行情價 = 市價 × rockmech_stockyard_ref（預設 0.8，小盤商要自己載、要賺價差）；
 --     售價不超過行情一定買，超過越多越不想買：機率 = exp(−彈性 ×（售價 ÷ 行情 − 1）)（rockmech_stockyard_elasticity）。
---     煤堆平均品位低於 40% 再打折（石頭太多）。
+--     礦堆平均品位低於 LOW_G（煤 40%；金屬礦看含金屬量 LOW_METAL）再打折（石頭太多）。
 --   買家：平均每 rockmech_stockyard_interval 秒（遊戲時間）一位（指數分布），每位要 rockmech_stockyard_tons（最少,最多）噸，
 --     只挖含煤的碎石（純廢石留著）。付款 = 挖走的純煤噸數 × 售價。晚上（20:00–07:00）不來。
 --   附近沒人時照樣成交（不放畫面，直接挖、付錢、通知）。
@@ -29,7 +31,9 @@ local SPEED = 7                     -- 買家的車速 (m/s)
 local SHOW_R = 48                   -- 堆置處這麼近有人，才放出買家的車和人（不然直接成交）
 local ACTIVE = 44                   -- 車在離最近的玩家這麼遠的路上出現、開到這麼遠就收掉（引擎只讓玩家附近約 64 m 的區塊在跑）
 local MIN_COAL = 3                  -- 煤堆少於幾噸純煤就當作沒煤（買家還是會來，看一看就走）
+local MIN_METAL = 0.05              -- 金屬礦：含金屬少於幾噸當作沒礦（1% 的銅礦約 5 t）
 local LOW_G = 0.4                   -- 平均品位低於這個，買家意願打折
+local LOW_METAL = 0.005             -- 金屬礦：平均含金屬量低於這個（銅 0.5%）打折
 local DY = 16                       -- 煤堆在告示牌上下幾公尺內都算（斜坡上的堆置處、碎石往低處流）
 local TRUCK = "rockmech:receiver"   -- orders.lua 的小貨車
 local BUYER = "rockmech:yard_buyer"
@@ -47,6 +51,15 @@ local function all_yards()
 	end
 	return out
 end
+-- 這一處收的礦（沒選過：地圖的主要礦）、碎石對它的純礦比例（煤、大理岩：品位；金屬礦：含金屬量）
+local function ore_of(y) return rockmech.active_ore(y and y.ore or "") end
+local function pure_of(base, p2, ore)
+	if ore.metal then return rockmech.metal_content(base, p2, ore) end
+	return rockmech.grade_for(base, p2, ore)
+end
+local function is_coal(ore) return ore.key == "coal" end
+local NOUN = {coal = S("coal"), copper = S("copper"), marble = S("marble")}
+local function noun(ore) return NOUN[ore.metal and ore.metal.family or ore.key] or S(ore.label) end
 local function hour() return (core.get_timeofday() or 0.5) * 24 end
 local function daytime() local h = hour(); return h >= HOURS[1] and h < HOURS[2] end
 
@@ -175,7 +188,7 @@ local function scan(y)
 			local lv = rockmech.rubble_level[node.name]
 			if lv then
 				local base = rockmech.rubble_base[node.name]
-				local g = rockmech.grade_for(base, node.param2, cfg.main_ore)
+				local g = pure_of(base, node.param2, ore_of(y))
 				list[#list + 1] = {p = p, name = node.name, base = base, lv = lv, p2 = node.param2, g = g}
 			end
 		end
@@ -191,7 +204,7 @@ local function stats(y)
 	end
 	return tot, coal_rock, coal
 end
--- 從上往下挖走 want 噸含煤的碎石：回傳 挖走的噸數, 純煤噸數
+-- 從上往下挖走 want 噸含礦的碎石：回傳 挖走的噸數, 純礦噸數（金屬礦：含金屬噸數）
 local function take(y, want)
 	local list = {}
 	for _, c in ipairs(scan(y)) do if c.g > 0 then list[#list + 1] = c end end
@@ -249,11 +262,12 @@ core.register_node(SIGN, {
 		end
 		if core.is_protected(pos, name) then return itemstack end
 		core.set_node(pos, {name = SIGN, param2 = core.dir_to_facedir({x = -dx, y = 0, z = -dz})})
-		y.ask = math.floor(rockmech.ore_price(cfg.main_ore) * cfg.stockyard_ref + 0.5)
+		y.ask = math.floor(rockmech.ore_price(ore_of(y)) * cfg.stockyard_ref + 0.5)
 		set_yard(acc, y)
 		core.get_meta(pos):set_string("owner", acc)
 		core.get_meta(pos):set_string("infotext", S("Stockyard (right-click)"))
-		rockmech.notify(name, S("[Stockyard] Set up @1 × @2 m. Dump coal inside the outline; buyers come in the daytime", y.size, y.size))
+		rockmech.notify(name, is_coal(ore_of(y)) and S("[Stockyard] Set up @1 × @2 m. Dump coal inside the outline; buyers come in the daytime", y.size, y.size)
+			or S("[Stockyard] Set up @1 × @2 m. Dump ore inside the outline; buyers come in the daytime", y.size, y.size))
 		if not core.is_creative_enabled(name) then itemstack:take_item() end
 		return itemstack
 	end,
@@ -298,7 +312,7 @@ core.register_globalstep(function(dtime)
 end)
 
 ---------------------------------------------------------------------------
--- 買家：煤商（人）、小貨車（orders.lua 的 receiver）
+-- 買家：煤商／礦商（人）、小貨車（orders.lua 的 receiver）
 ---------------------------------------------------------------------------
 
 local LINES = {
@@ -307,6 +321,13 @@ local LINES = {
 }
 local EMPTY_LINES = {                -- 堆置處沒煤
 	S("Hello? Anyone selling coal?"), S("Where's the coal? I drove all the way here."), S("Empty again?"),
+}
+local ORE_LINES = {                  -- 礦商（煤以外）
+	S("Morning. Business is slow lately."), S("Your pile looks decent."),
+	S("The mill says the ore is getting leaner."), S("Prices are up, the mill wants more."),
+}
+local ORE_EMPTY_LINES = {
+	S("Hello? Anyone selling ore?"), S("Where's the ore? I drove all the way here."), S("Empty again?"),
 }
 core.register_entity(BUYER, {
 	initial_properties = {
@@ -348,10 +369,12 @@ end
 
 -- 要不要買：回傳 機率, 理由（"price"／"grade"）
 local function willing(y, avg_g)
-	local ref = rockmech.ore_price(cfg.main_ore) * cfg.stockyard_ref
+	local ore = ore_of(y)
+	local ref = rockmech.ore_price(ore) * cfg.stockyard_ref
 	local r = (y.ask or ref) / math.max(1, ref)
 	local pf = math.exp(-cfg.stockyard_elasticity * math.max(0, r - 1))      -- 價錢
-	local gf = avg_g < LOW_G and (avg_g / LOW_G) ^ 2 or 1                       -- 石頭太多
+	local low = ore.metal and LOW_METAL or LOW_G
+	local gf = avg_g < low and (avg_g / low) ^ 2 or 1                           -- 石頭太多
 	return pf * gf, gf < pf and "grade" or "price"
 end
 
@@ -366,7 +389,9 @@ local function close_deal(acc, y, want)
 	table.insert(y.sales, 1, {t = core.get_gametime(), tons = got, coal = coal, pay = pay, ask = y.ask})
 	while #y.sales > 5 do table.remove(y.sales) end
 	set_yard(acc, y)
-	tell(acc, S("A coal trader took @1 (@2 of coal) and paid @3", t1(got), t1(coal), money_text(pay)))
+	local ore = ore_of(y)
+	tell(acc, is_coal(ore) and S("A coal trader took @1 (@2 of coal) and paid @3", t1(got), t1(coal), money_text(pay))
+		or S("An ore trader took @1 (@2 of @3) and paid @4", t1(got), t1(coal), noun(ore), money_text(pay)))
 	for _, m in ipairs(rockmech.account_members(acc)) do core.sound_play("rockmech_coin", {to_player = m, gain = 0.8}, true) end
 	return got
 end
@@ -396,15 +421,18 @@ local function start_visit(acc, y)
 	local avg = coal_rock > 0 and coal / coal_rock or 0
 	local want = cfg.stockyard_tmin + math.random() * (cfg.stockyard_tmax - cfg.stockyard_tmin)
 	local p, why = willing(y, avg)
-	if coal < MIN_COAL then p, why = 0, "empty" end      -- 沒煤：還是會來，看一看就走
+	local ore = ore_of(y)
+	if coal < (ore.metal and MIN_METAL or MIN_COAL) then p, why = 0, "empty" end      -- 沒礦：還是會來，看一看就走
 	local buy = math.random() < p
 	local sp = sign_pos(y)
 	local path = route_to(y)
 	local show = path and #path >= 2 and (rockmech.stockyard_debug.force_show or players_near(sp, SHOW_R)) and core.get_node(sp).name ~= "ignore"
 	if not show then
 		if buy then close_deal(acc, y, want)
-		else tell(acc, why == "empty" and S("A coal trader came by: no coal in the pile")
-			or why == "grade" and S("A coal trader came by: too much rock in the pile, no deal") or S("A coal trader came by: too expensive, no deal")) end
+		elseif is_coal(ore) then tell(acc, why == "empty" and S("A coal trader came by: no coal in the pile")
+			or why == "grade" and S("A coal trader came by: too much rock in the pile, no deal") or S("A coal trader came by: too expensive, no deal"))
+		else tell(acc, why == "empty" and S("An ore trader came by: no @1 in the pile", noun(ore))
+			or why == "grade" and S("An ore trader came by: the ore is too lean, no deal") or S("An ore trader came by: too expensive, no deal")) end
 		return
 	end
 	-- 出現的位置：從煤堆沿路往回找，第一個離最近的玩家超過 ACTIVE 的點
@@ -481,14 +509,18 @@ local function step_visit(acc, v, dt)
 			local fx, fz = -math.sin(v.truck:get_yaw()), math.cos(v.truck:get_yaw())
 			local npc = core.add_entity({x = tp.x + fz * 2.2, y = v.gy + 0.5, z = tp.z - fx * 2.2}, BUYER)
 			local ne = npc and npc:get_luaentity()
-			if ne then ne.live = true; v.npc = npc end
+			if ne then
+				ne.live = true; v.npc = npc
+				if not is_coal(ore_of(v.y)) then npc:set_properties({nametag = S("Ore trader")}) end
+			end
 		elseif v.phase == "out" and (v.s <= v.s0 or near_dist(v.truck:get_pos(), v.sp) > ACTIVE) then
 			drop_visit(acc)
 		end
 	elseif v.phase == "talk" then
 		v.t = v.t + dt
 		local function line(k, text) if not v["said" .. k] and v.t >= k then v["said" .. k] = true; say_near(v.npc, text) end end
-		local talk = v.why == "empty" and EMPTY_LINES or LINES
+		local coal = is_coal(ore_of(v.y))
+		local talk = v.why == "empty" and (coal and EMPTY_LINES or ORE_EMPTY_LINES) or (coal and LINES or ORE_LINES)
 		line(1, talk[math.random(#talk)])
 		if v.buy then
 			line(6, S("I'll take some. Loading now."))
@@ -509,8 +541,9 @@ local function step_visit(acc, v, dt)
 				v.phase = "out"
 			end
 		else
-			line(6, v.why == "empty" and S("No coal. I'll come back another day.")
-				or v.why == "grade" and S("Too much rock in this pile. Not today.") or S("At that price? Not today."))
+			line(6, v.why == "empty" and (coal and S("No coal. I'll come back another day.") or S("Nothing to buy. I'll come back another day."))
+				or v.why == "grade" and (coal and S("Too much rock in this pile. Not today.") or S("This ore is too lean. Not today."))
+				or S("At that price? Not today."))
 			if v.t >= 10 then
 				if v.npc and v.npc:get_pos() then v.npc:remove() end
 				v.phase = "out"
@@ -556,11 +589,14 @@ local function form(name, acc)
 	local y = yard_of(acc)
 	if not y then return nil end
 	local tot, coal_rock, coal = stats(y)
-	local market = rockmech.ore_price(cfg.main_ore)
+	local ore = ore_of(y)
+	local market = rockmech.ore_price(ore)
 	local out = {"formspec_version[6]size[11,9.2]", ("label[0.5,0.6;%s]"):format(F(S("Stockyard  @1 × @2 m", y.size, y.size)))}
-	out[#out + 1] = ("label[0.5,1.3;%s]"):format(F(S("Pile @1, coal-bearing @2, pure coal @3", t1(tot), t1(coal_rock), t1(coal))))
+	out[#out + 1] = rockmech.ore_dropdown(7.7, 0.2, 2.8, "ore", ore)
+	out[#out + 1] = ("label[0.5,1.3;%s]"):format(F(is_coal(ore) and S("Pile @1, coal-bearing @2, pure coal @3", t1(tot), t1(coal_rock), t1(coal))
+		or S("Pile @1, ore @2, contained @3 @4", t1(tot), t1(coal_rock), noun(ore), t1(coal))))
 	out[#out + 1] = ("label[0.5,1.8;%s]"):format(F(S("Market price $@1/t, traders' price about $@2/t", ("%.0f"):format(market), ("%.0f"):format(market * cfg.stockyard_ref))))
-	out[#out + 1] = ("label[0.5,2.6;%s]"):format(F(S("Your price ($ per t of coal)")))
+	out[#out + 1] = ("label[0.5,2.6;%s]"):format(F(is_coal(ore) and S("Your price ($ per t of coal)") or S("Your price ($ per t of @1)", noun(ore))))
 	out[#out + 1] = ("field[5,2.25;2.5,0.7;ask;;%d]"):format(y.ask or 0)
 	out[#out + 1] = ("button[7.7,2.25;2.8,0.7;set;%s]"):format(F(S("Set price")))
 	out[#out + 1] = ("label[0.5,3.5;%s]"):format(F(S("Size")))
@@ -572,7 +608,8 @@ local function form(name, acc)
 	out[#out + 1] = ("label[0.5,4.5;%s]"):format(F(S("Recent sales")))
 	local yy = 5
 	for _, s in ipairs(y.sales or {}) do
-		out[#out + 1] = ("label[0.8,%g;%s]"):format(yy, F(S("@1 (@2 of coal) at $@3/t: @4", t1(s.tons), t1(s.coal), ("%.0f"):format(s.ask or 0), money_text(s.pay))))
+		out[#out + 1] = ("label[0.8,%g;%s]"):format(yy, F(is_coal(ore) and S("@1 (@2 of coal) at $@3/t: @4", t1(s.tons), t1(s.coal), ("%.0f"):format(s.ask or 0), money_text(s.pay))
+			or S("@1 (@2 of @3) at $@4/t: @5", t1(s.tons), t1(s.coal), noun(ore), ("%.0f"):format(s.ask or 0), money_text(s.pay))))
 		yy = yy + 0.45
 	end
 	if not y.sales or #y.sales == 0 then out[#out + 1] = ("label[0.8,5;%s]"):format(F(S("None yet"))) end
@@ -599,6 +636,13 @@ core.register_on_player_receive_fields(function(player, formname, fields)
 		y.ask = math.max(0, math.floor(tonumber(fields.ask) + 0.5))
 		set_yard(acc, y)
 		rockmech.notify(name, S("[Stockyard] Price set to $@1/t", y.ask))
+	end
+	-- 多種礦的地圖：換收哪一種礦，售價重設成那種礦的行情
+	local o = fields.ore and rockmech.ore_from_field(fields.ore)
+	if o and o ~= ore_of(y) then
+		y.ore = o.key
+		y.ask = math.floor(rockmech.ore_price(o) * cfg.stockyard_ref + 0.5)
+		set_yard(acc, y)
 	end
 	if fields.toggle then
 		y.closed = not y.closed or nil

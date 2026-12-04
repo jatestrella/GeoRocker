@@ -122,7 +122,7 @@ local GEN_SLIDERS = {
 	{"marble_outcrop", "露頭距離", function(v) return ("營地外 %d m"):format(math.floor(20 + 35 * v / 100 + 0.5)) end, cat = "marble"},
 	{"marble_schist", "片岩夾層", function(v) return v <= 2 and "純大理岩" or ("約每 %d m 一層"):format(math.floor(40 - 34 * v / 100 + 0.5)) end, cat = "marble"},
 	{"copper_scale", "礦體規模", scale_text_for(3), cat = "copper"},
-	{"copper_outcrop", "礦體距離", function(v) return ("營地外 %d m"):format(math.floor(45 + 35 * v / 100 + 0.5)) end, cat = "copper"},
+	{"copper_outcrop", "礦體距離", function(v) return ("小鎮外 %d m"):format(math.floor(60 + 60 * v / 100 + 0.5)) end, cat = "copper"},
 	{"copper_sat", "衛星礦體數", function(v) return ("每個礦區 %d 根"):format(math.floor(6 * v / 100 + 0.5)) end, cat = "copper"},
 	{"wtdepth", "古地下水位", function(v) return ("地表下 %d m"):format(math.floor(10 + 30 * v / 100 + 0.5)) end, cat = "copper"},
 }

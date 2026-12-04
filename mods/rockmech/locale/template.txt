@@ -1337,6 +1337,24 @@ None yet=
 [Stockyard] Price set to $@1/t=
 [Stockyard] Closed: no traders will come=
 [Stockyard] Open again=
+coal=
+copper=
+marble=
+[Stockyard] Set up @1 × @2 m. Dump ore inside the outline; buyers come in the daytime=
+The mill says the ore is getting leaner.=
+Prices are up, the mill wants more.=
+Hello? Anyone selling ore?=
+Where's the ore? I drove all the way here.=
+Ore trader=
+An ore trader took @1 (@2 of @3) and paid @4=
+An ore trader came by: no @1 in the pile=
+An ore trader came by: the ore is too lean, no deal=
+An ore trader came by: too expensive, no deal=
+Nothing to buy. I'll come back another day.=
+This ore is too lean. Not today.=
+Pile @1, ore @2, contained @3 @4=
+Your price ($ per t of @1)=
+@1 (@2 of @3) at $@4/t: @5=
 
 ### stressmeter.lua
 Flat jack@nRight-click a rock wall to measure, E to write it into the field notebook; Shift + E switches between a vertical slot (horizontal stress) and a horizontal slot (vertical stress)=

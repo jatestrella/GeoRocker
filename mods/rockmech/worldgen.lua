@@ -246,7 +246,10 @@ function M.generate(world_conf)
 	local function real_f(ok) return (rockmech.config.ORE_REAL[ok] or 2) end
 	local function dist_of(ok)
 		local v = gen_num(ok .. "_outcrop")
-		return round(20 + 35 * (v and math.max(0, math.min(100, v)) / 100 or frac("outcrop")))
+		local f = v and math.max(0, math.min(100, v)) / 100 or frac("outcrop")
+		-- 銅礦（露天坑會往外擴）：礦帶邊緣離小鎮 60–120 m（+25 m 在 stress.lua／career.lua）；其他礦：露頭離營地 20–55 m
+		if ok == "copper" then return round(35 + 60 * f) end
+		return round(20 + 35 * f)
 	end
 	local var = round(0.6 * frac("thickvar"), 0.01)
 	local foldA = round(25 * frac("fold"))
@@ -458,6 +461,8 @@ function M.generate(world_conf)
 	set("career", "true")
 	set("design_slope", "true")    -- 地形退化到穩定坡角（config.lua 的 rockmech_design_slope）
 	set("village", "true")         -- 營地是村莊（village.lua）
+	-- 賣礦：堆置處（stockyard.lua），小鎮不蓋收煤站。有豎井的地圖（井底有破碎站）不用
+	if not world_conf:get("rockmech_shafts") and not world_conf:get("rockmech_stockyard") then set("stockyard", "true") end
 	-- 礦體規模（2 = 真實）、煤層連續性：自訂地圖的滑桿（rockmech_gen_orescale、gen_coalcont，0–100），沒有就用預設（真實的一半、一半面積有煤）
 	local gos, gcc = tonumber(world_conf:get("rockmech_gen_orescale") or ""), tonumber(world_conf:get("rockmech_gen_coalcont") or "")
 	set("ore_scale", gos and round(0.5 + 2.5 * math.max(0, math.min(100, gos)) / 100, 0.05) or 1)
