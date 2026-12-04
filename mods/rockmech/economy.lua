@@ -220,6 +220,8 @@ function rockmech.eff_dig_mult(owner) return 1 + 0.1 * rockmech.research_level(o
 function rockmech.eff_ore_recovery(owner, ore) return math.min(1, ore.recovery + 0.01 * rockmech.research_level(owner, "ore_recovery")) end
 -- 浮選（選礦場處理金屬礦）：精礦品位（研發「精礦品位」每級 +1%）、最高回收率（研發「排矸站回收率」每級 +1%，跟煤共用）
 function rockmech.eff_conc_grade(owner, ore) return ore.metal.conc_grade + 0.01 * rockmech.research_level(owner, "conc_grade") end
+-- 銅的預選拋廢：研發「分選精度」（沿用 conc_grade 這個研發項目，舊存檔的等級照算）每級 +0.04
+function rockmech.eff_sort_precision(owner, ore) return math.min(1, ore.metal.sort_precision + 0.04 * rockmech.research_level(owner, "conc_grade")) end
 function rockmech.eff_flotation_recovery(owner, ore) return math.min(0.99, ore.recovery + 0.01 * rockmech.research_level(owner, "plant_recovery")) end
 
 local money_hud = {}        -- 玩家名稱 → HUD id

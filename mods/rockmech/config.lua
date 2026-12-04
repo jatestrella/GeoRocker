@@ -170,15 +170,17 @@ config.ores = {
 	--   metal.scale：param2 255 代表的含銅量（原礦 5.1%，每級 0.02%）。原生帶 0.3–1%、富集帶 1–3%。
 	--   混到廢石照體積稀釋（mix.lua）；同一個 metal.family 的碎石（原礦、精礦、尾礦）互相混合時按含銅量合併。
 	--   價格 price 是每噸銅（已扣冶煉精煉的淨價，跟著市場漲跌）；精礦賣的時候冶煉廠另扣每噸精礦 metal.tc。
-	--   選礦（copper.lua）：排矸站處理銅礦就是浮選選礦場，出精礦（metal.conc_grade 起，研發到 +5%）和尾礦，每噸營運費 metal.op；
-	--   回收率 = recovery × c ÷ (c + metal.k)（進料越貧越難選）。原礦直接送破碎站 = 外包選礦：回收率再 × metal.outsource，
-	--   扣尾礦的廢料處理費 fee（每噸尾礦）。外包的截止品位約 0.34% Cu（自己選礦更低）
+	--   預選拋廢（copper.lua 的 sort）：排矸站處理銅礦時，低於玩家設的門檻品位（metal.cutoffs）的拋成廢石，
+	--   高品位的銅礦石另一座塔出；品位變異 metal.sort_sigma、分選精度 metal.sort_precision（研發每級 +0.04，最高 1）。遊戲不做選礦、冶煉，
+	--   銅礦石賣給礦商（堆置處）或採購員（銅礦石合約，規格是含銅量）。
+	--   舊地圖：原礦直接送破碎站 = 外包選礦（浮選）：回收率 = recovery × c ÷ (c + metal.k) × metal.outsource，
+	--   扣尾礦的廢料處理費 fee（每噸尾礦）。外包的截止品位約 0.34% Cu
 	copper = {lith = "cu_primary", waste = "andesite", pure = "#b8943c", waste_color = "#6e6a66",
 		label = TR("Copper ore"), default = 40, price = 10500, recovery = 0.85, fee = 20, gangue = TR("Tailings"),
-		product = TR("Copper concentrate"), buyer = TR("Smelter Buyer"), contracts = TR("Copper concentrate contracts"), specs = {0.25, 0.27, 0.29},
-		metal = {family = "copper", scale = 0.051, conc = "cu_conc", tail = "cu_tail", conc_grade = 0.25, tc = 200, op = 8, k = 0.001,
-			outsource = 0.9}},
-	-- 銅精礦、尾礦：只從選礦場出來（不是地圖上的礦種，不會出現在礦種選單）。精礦 0–51%（每級 0.2%）、尾礦 0–1.02%
+		product = TR("High-grade copper ore"), buyer = TR("Ore Buyer"), contracts = TR("Copper ore contracts"), specs = {0.006, 0.008, 0.010},
+		metal = {family = "copper", scale = 0.051, conc = "cu_conc", tail = "cu_tail", conc_grade = 0.25, tc = 200, k = 0.001,
+			outsource = 0.9, sort_sigma = 0.6, sort_precision = 0.8, cutoffs = {0.001, 0.002, 0.003, 0.004, 0.005}, cutoff = 0.003}},
+	-- 銅精礦、尾礦：舊存檔的浮選選礦場出的（不是地圖上的礦種，不會出現在礦種選單）。精礦 0–51%（每級 0.2%）、尾礦 0–1.02%
 	cu_conc = {waste = "andesite", pure = "#5a4a20", waste_color = "#6e6a66", label = TR("Copper concentrate"), default = 125,
 		price = 10500, recovery = 1, fee = 0, gangue = TR("Waste rock"), hidden = true,
 		metal = {family = "copper", scale = 0.51}},

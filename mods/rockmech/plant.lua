@@ -7,6 +7,8 @@
 -- 放料臂就轉過去、伸到車斗上方放料；附近沒有車就放到搆得到的皮帶上（conveyor.lua）。不會倒在地上或旁邊的漏斗，
 -- 所以就算蓋在破碎站、廢石場旁邊，還是要用卡車或皮帶搬。兩座塔任何一座滿了就停止吃料。
 -- 選礦場本身不收錢也不付錢：精煤載去破碎站賣，矸石載去廢石場（破碎站切換成廢石場）丟。
+-- 銅礦（浸染狀，挑不出純礦塊）：預選拋廢（copper.lua 的 sort）——低於玩家設的門檻品位的拋成廢石，
+-- 一座塔出高品位銅礦石、一座出廢石（都是銅礦碎石，記含銅量）。舊存檔塔裡的精礦照精礦放完。
 
 local cfg = rockmech.cfg
 local S = rockmech.S
@@ -39,25 +41,31 @@ local function main_ore()
 	return cfg.main_ore      -- 這張地圖的主要礦（config.lua 的 rockmech_ores）：塔的顏色
 end
 local function ore_of(meta) return rockmech.facility_ore(meta) end
+-- 銅的門檻品位（玩家在右鍵選單選的，沒選過是 metal.cutoff）
+function rockmech.plant_cutoff(meta, ore)
+	local v = meta:get_float("cutoff")
+	return v > 0 and v or ore.metal.cutoff
+end
 local function side_label(sd, ore)
-	if ore.metal then return S(sd.key == "p" and ore.product or ore.gangue) end      -- 銅：銅精礦、尾礦
+	if ore.metal then return sd.key == "p" and S(ore.product) or S("Waste rock") end      -- 銅：高品位銅礦石、廢石
 	return sd.key == "p" and S(ore.product or "Clean coal") or sd.label
 end
--- 金屬礦（銅）：兩座塔吐出來的是精礦、尾礦（各自的碎石），塔裡記的是含銅量（噸）；一般的礦兩座都是那種礦的碎石、記礦石量
-local function out_ore(ore, sd)
+-- 金屬礦（銅）：兩座塔吐出來的都是銅礦碎石，塔裡記的是含銅量（噸）；含銅超過原礦刻度的（舊存檔的精礦）出精礦碎石。
+-- 一般的礦兩座都是那種礦的碎石、記礦石量
+local function out_ore(ore, sd, lv, q)
 	local m = ore.metal
 	if not m then return ore end
-	return cfg.ores[sd.key == "p" and m.conc or m.tail] or ore
+	if lv and lv > 0 and q / lv > m.scale then return cfg.ores[m.conc] or ore end
+	return ore
 end
 -- 塔裡的料 → param2（品位或含銅量的刻度）
 local function out_p2(ore, sd, lv, q)
-	local o = out_ore(ore, sd)
+	local o = out_ore(ore, sd, lv, q)
 	local g = q / lv
 	if o.metal then g = g / o.metal.scale end
 	return math.max(0, math.min(255, math.floor(g * 255 + 0.5)))
 end
 local function title(ore, stopped)
-	if ore.metal then return stopped and S("Flotation plant   Stopped") or S("Flotation plant   Running") end
 	return stopped and S("Pre-sorting plant   Stopped") or S("Pre-sorting plant   Running")
 end
 
@@ -119,7 +127,7 @@ local function info(meta)
 		local label = side_label(sd, ore)
 		local lv, coal = meta:get_float(sd.key .. "_lv"), meta:get_float(sd.key .. "_coal")
 		local a, b, t = ("%.0f"):format(lv / NLEV), ("%.0f"):format(cfg.plant_bin), ("%.0f"):format(H.tons_of(lv))
-		local o = out_ore(ore, sd)
+		local o = out_ore(ore, sd, lv, coal)
 		parts[#parts + 1] = lv >= 1 and S("@1 bin @2 / @3 m³ (@4 t, grade @5%)", label, a, b, t,
 			rockmech.grade_num(o, out_p2(ore, sd, lv, coal) / 255))
 			or S("@1 bin @2 / @3 m³ (@4 t)", label, a, b, t)   -- 不到 1 級的零頭放不出來，品位也沒意義
@@ -158,13 +166,16 @@ local function step(pos, dtime)
 		local add = {p_lv = 0, p_coal = 0, r_lv = 0, r_coal = 0}
 		local target = ore_of(meta)
 		local mt = target.metal
-		local Cg, R0 = mt and rockmech.eff_conc_grade(owner, target), mt and rockmech.eff_flotation_recovery(owner, target)
+		local T, prec = mt and rockmech.plant_cutoff(meta, target), mt and rockmech.eff_sort_precision(owner, target)
+		local feed_t, feed_cu = 0, 0
 		eaten = H.eat(pos, dtime, cfg.plant_rate, math.floor(room), function(t, base, p2)
 			if mt then
-				-- 浮選（copper.lua）：精礦品位固定 Cg，回收率隨進料含銅量下降；塔裡記含銅量
-				local pt, pcu, tt, tcu = rockmech.copper.float(t, rockmech.metal_content(base, p2, target), Cg, R0, mt.k)
+				-- 預選拋廢（copper.lua）：低於門檻品位 T 的拋成廢石；塔裡記含銅量
+				local c = rockmech.metal_content(base, p2, target)
+				local pt, pcu, wt, wcu = rockmech.copper.sort(t, c, T, mt.sort_sigma, prec)
 				add.p_lv, add.p_coal = add.p_lv + pt, add.p_coal + pcu
-				add.r_lv, add.r_coal = add.r_lv + tt, add.r_coal + tcu
+				add.r_lv, add.r_coal = add.r_lv + wt, add.r_coal + wcu
+				feed_t, feed_cu = feed_t + t, feed_cu + t * c
 				return
 			end
 			local g = rockmech.grade_for(base, p2, target)
@@ -174,11 +185,11 @@ local function step(pos, dtime)
 			add.r_lv, add.r_coal = add.r_lv + (t - prod), add.r_coal + (1 - R) * coal
 		end)
 		for k, v in pairs(add) do if v ~= 0 then meta:set_float(k, meta:get_float(k) + v) end end
-		-- 浮選的營運費（電、藥劑、磨球）：每噸 metal.op，從擁有者的帳扣
-		if mt and eaten > 0 and (mt.op or 0) > 0 then
-			local cost = H.tons_of(eaten) * mt.op
-			rockmech.add_money(owner, -cost)
-			meta:set_float("op_cost", meta:get_float("op_cost") + cost)
+		-- 最近一批進料（右鍵選單顯示）：含銅、拋掉的量、丟掉的銅
+		if mt and feed_t > 0 then
+			meta:set_float("last_c", feed_cu / feed_t)
+			meta:set_float("last_w", add.r_lv / feed_t)
+			meta:set_float("last_l", feed_cu > 0 and add.r_coal / feed_cu or 0)
 		end
 	end
 	-- 停機（受料倉沒料，或有一座倉滿了）連續 STALL_T 秒：在放料臂下等的車看到這個，車上有半車以上就先走（vehicle_ahs.lua）。
@@ -205,7 +216,7 @@ local function step(pos, dtime)
 				local n = math.min(math.floor(lv), per_step)
 				local g = coal / lv
 				local gi = out_p2(ore, sd, lv, coal)
-				local rub = out_ore(ore, sd).rubble
+				local rub = out_ore(ore, sd, lv, coal).rubble
 				if e then
 					n = math.min(n, V.TYPES[e.vkind].cap - V.load_total(e))
 					V.load_put(e, rub, n, gi)
@@ -226,15 +237,29 @@ local function step(pos, dtime)
 				core.add_particlespawner({amount = 12, time = dtime, glow = 3,
 					pos = {min = vector.subtract(tip, {x = 0.3, y = 0.3, z = 0.3}), max = vector.add(tip, {x = 0.3, y = 0, z = 0.3})},
 					vel = {min = {x = -0.2, y = -6, z = -0.2}, max = {x = 0.2, y = -4, z = 0.2}}, exptime = 0.5, size = 3,
-					texture = "default_gravel.png^[colorize:" .. (sd.key == "p" and out_ore(ore, sd).pure or out_ore(ore, sd).waste_color) .. ":160"})
+					texture = "default_gravel.png^[colorize:" .. (sd.key == "p" and out_ore(ore, sd, lv, coal).pure or out_ore(ore, sd, lv, coal).waste_color) .. ":160"})
 			end
 		end
 	end
 	for _, sd in ipairs(SIDES) do show_fill(pos, meta, sd) end
 	local io = ore_of(meta)
-	meta:set_string("infotext", (io.metal and (stopped and S("Flotation plant, stopped. Right-click to view") or S("Flotation plant. Right-click to view"))
-		or (stopped and S("Pre-sorting plant, stopped. Right-click to view") or S("Pre-sorting plant. Right-click to view")))
+	meta:set_string("infotext", (stopped and S("Pre-sorting plant, stopped. Right-click to view") or S("Pre-sorting plant. Right-click to view"))
 		.. "\n" .. table.concat(info(meta), "\n"))
+end
+
+-- 銅：門檻品位的選單、最近一批進料的結果
+local function pc(x) return ("%.1f%%"):format(x * 100) end
+local function sort_rows(meta, ore)
+	local T = rockmech.plant_cutoff(meta, ore)
+	local list, idx = {}, 1
+	for i, v in ipairs(ore.metal.cutoffs) do
+		list[i] = pc(v)
+		if math.abs(v - T) < 1e-9 then idx = i end
+	end
+	local c = meta:get_float("last_c")
+	return ("label[0.5,1.8;%s]dropdown[2.4,1.45;1.4,0.7;cutoff;%s;%d;false]"):format(core.formspec_escape(S("Cutoff grade")), table.concat(list, ","), idx)
+		.. (c > 0 and ("label[4.1,1.8;%s]"):format(core.formspec_escape(S("Last feed @1 Cu: rejected @2, copper lost @3",
+			("%.2f%%"):format(c * 100), ("%.0f%%"):format(meta:get_float("last_w") * 100), ("%.0f%%"):format(meta:get_float("last_l") * 100)))) or "")
 end
 
 local function formspec(pos)
@@ -247,11 +272,7 @@ local function formspec(pos)
 		("label[0.5,0.6;%s]"):format(core.formspec_escape(title(ore, stopped))),
 		("button[6,0.2;2.6,0.8;toggle;%s]"):format(core.formspec_escape(stopped and S("Start") or S("Stop"))),
 		("label[0.5,1.2;%s]"):format(core.formspec_escape(S("Capacity: @1 t/s   Loading: @2 t/s", ("%g"):format(cfg.plant_rate), ("%g"):format(cfg.plant_load_rate)))),
-		("label[0.5,1.8;%s]"):format(core.formspec_escape(ore.metal
-			and S("Flotation: concentrate @1% Cu, recovery up to @2% (lower for poor feed), running cost $@3 per tonne",
-				("%.0f"):format(rockmech.eff_conc_grade(meta:get_string("owner"), ore) * 100),
-				("%.0f"):format(rockmech.eff_flotation_recovery(meta:get_string("owner"), ore) * 100), ("%g"):format(ore.metal.op or 0))
-			or S("Separation: @1 @2% into @3, @4 @5% misplaced into @6", S(ore.label),
+		ore.metal and sort_rows(meta, ore) or ("label[0.5,1.8;%s]"):format(core.formspec_escape(S("Separation: @1 @2% into @3, @4 @5% misplaced into @6", S(ore.label),
 			("%.0f"):format(rockmech.eff_plant_recovery(meta:get_string("owner")) * 100), side_label(SIDES[1], ore), rockmech.gangue_label(ore),
 			("%.0f"):format(rockmech.eff_plant_misplaced(meta:get_string("owner")) * 100), side_label(SIDES[1], ore)))),
 		rockmech.multi_ore() and ("label[3.2,0.6;%s]"):format(core.formspec_escape(S("Sorts:"))) or "",
@@ -276,6 +297,16 @@ core.register_on_player_receive_fields(function(player, formname, fields)
 			meta:set_string("ore", pick.key)
 			step(pos, 0)
 			core.show_formspec(name, PLANT, formspec(pos))
+		end
+	end
+	-- 銅：門檻品位
+	local cut = fields.cutoff and tonumber((fields.cutoff:gsub("%%", "")))
+	if cut and pos and core.get_node(pos).name == PLANT and rockmech.owner_ok(core.get_meta(pos):get_string("owner"), name) then
+		local meta = core.get_meta(pos)
+		local ore = ore_of(meta)
+		if ore.metal and math.abs(cut / 100 - rockmech.plant_cutoff(meta, ore)) > 1e-9 then
+			meta:set_float("cutoff", cut / 100)
+			if not fields.quit then core.show_formspec(name, PLANT, formspec(pos)) end
 		end
 	end
 	if not (fields.toggle and pos and core.get_node(pos).name == PLANT) then return true end

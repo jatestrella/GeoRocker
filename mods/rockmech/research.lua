@@ -25,10 +25,16 @@ local ITEMS = {
 	{key = "plant_misplaced", who = "mechanic", label = TR("Cleaner clean coal"), max = 4, base = 20000, minutes = 10,
 		desc = TR("Share of waste rock misplaced into clean coal at the pre-sorting plant −2%"),
 		value = function(acc) return ("%.0f%%"):format(rockmech.eff_plant_misplaced(acc) * 100) end},
-	{key = "conc_grade", who = "mechanic", label = TR("Concentrate grade"), max = 5, base = 20000, minutes = 10,
-		desc = TR("Copper concentrate from the flotation plant +1% Cu"), metal = true,
+	-- 銅的分選精度（key 沿用舊的 conc_grade）：顯示 0.5% 進料、0.3% 門檻時丟掉多少銅
+	{key = "conc_grade", who = "mechanic", label = TR("Sorting precision"), max = 5, base = 20000, minutes = 10,
+		desc = TR("Less copper lost with the waste at the pre-sorting plant"), metal = true,
 		value = function(acc)
-			for _, ore in ipairs(cfg.active_ores) do if ore.metal then return ("%.0f%%"):format(rockmech.eff_conc_grade(acc, ore) * 100) end end
+			for _, ore in ipairs(cfg.active_ores) do
+				if ore.metal then
+					local _, _, _, l = rockmech.copper.sort(1, 0.005, 0.003, ore.metal.sort_sigma, rockmech.eff_sort_precision(acc, ore))
+					return ("%.0f%%"):format(l / 0.005 * 100)
+				end
+			end
 			return "—"
 		end},
 	{key = "crusher_rate", who = "mechanic", label = TR("Crusher upgrade"), max = 5, base = 30000, minutes = 15,

@@ -37,7 +37,7 @@ end
 local function set_order(acc, o) storage:set_string(ORDER .. acc, o and core.serialize(o) or "") end
 local function today() return rockmech.market_day() end
 local function tell(acc, msg) rockmech.notify_account(acc, S("[Order] @1", msg)) end
-local function pct(g) return ("%.0f%%"):format(g * 100) end
+local function pct(g) return (g < 0.1 and "%.1f%%" or "%.0f%%"):format(g * 100) end      -- 銅礦石的規格不到 1%
 -- 採購員的頭銜：只有一種礦是那種礦的收購商（電廠、水泥廠），多種礦是「礦產採購」
 local function BUYER_TITLE() return rockmech.multi_ore() and S("Ore Buyer") or S(cfg.main_ore.buyer or "Power Plant Buyer") end
 local function t1(t) return ("%.1f t"):format(t) end
@@ -57,8 +57,8 @@ local function offers(acc)
 			local specs = ore.specs or SPECS      -- 品位規格：礦種自己的（水泥廠要的比較純）
 			local spec = specs[r:next(1, #specs)]
 			local premium = 1.15 + r:next(0, 20) / 100
-			-- 金屬礦（銅）收的是精礦：規格是含銅量，單價 = (銅價 × 含銅量 − 冶煉費) × 溢價
-			local base = ore.metal and (rockmech.ore_price(ore) * spec - ore.metal.tc) or rockmech.ore_price(ore) * spec
+			-- 金屬礦（銅）收的是銅礦石：規格是含銅量，單價 = 銅價 × 含銅量 × 溢價
+			local base = rockmech.ore_price(ore) * spec
 			list[#list + 1] = {tons = sz.tons, days = sz.days, spec = spec, ore = ore.key,
 				price = math.floor(base * premium + 0.5)}
 		end
@@ -214,7 +214,7 @@ local function spawn_truck(acc, o)
 end
 
 -- 料的總量、品位（礦石的 param2 加權）。給 ore 就只算這種礦（別種礦算廢石），沒給是任何礦
--- 金屬礦（銅）：品位是含銅量，原礦、精礦、尾礦都按含銅量算（規格是精礦的含銅量，原礦當然不夠）
+-- 金屬礦（銅）：品位是含銅量，原礦、精礦、尾礦都按含銅量算
 local function load_grade(e, ore)
 	local total, q = 0, 0
 	local m = ore and ore.metal

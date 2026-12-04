@@ -5,6 +5,7 @@
 -- 浮選（選礦場）：回收率 R = R0 × c ÷ (c + k)，進料越貧越難選；精礦品位固定 Cg（研發可提高）。
 --   精礦的銅 = 量 × c × R，精礦量 = 精礦的銅 ÷ Cg，其餘是尾礦。進料 c ≥ Cg（例如精礦倒回去）：全部進精礦、品位不變、沒有尾礦。
 -- 精礦計價：含銅噸數 × 銅價 − 精礦噸數 × 冶煉費 tc（冶煉廠按每噸精礦收，所以精礦品位高比較划算）。
+-- 預選拋廢：見 M.sort。
 -- 外包選礦（原礦直接送破碎站）：照同一條浮選公式，回收率再乘 outsource，精礦照起始品位計價；尾礦每噸付廢料處理費。
 
 local M = {}
@@ -52,6 +53,30 @@ function M.cutoff(m, price, R0, fee)
 		if v - tail * fee > 0 then hi = c else lo = c end
 	end
 	return (lo + hi) / 2
+end
+
+-- 預選拋廢（排矸站處理銅礦）：輸送帶上的感測器每過一小段量一次平均品位，低於「門檻品位」T 的那段分流到廢石。
+-- 卡車載來的料只剩一個平均含銅 c，所以假設一小段一小段的品位呈對數常態分布（平均 c、品位變異 sigma）：
+--   拋掉的量 w = Φ((ln(T/c) + σ²/2) / σ)，跟著拋掉的銅 L = Φ((ln(T/c) − σ²/2) / σ)。
+--   進料越貧拋越多；門檻越高，產品越富，丟掉的銅也越多。
+-- 分選精度 p（感測器量得準不準）：量不準的那 1 − p 等於隨機分流，拋掉的段帶著平均品位：L' = p·L + (1 − p)·w。
+-- 回傳 產品量, 產品的銅, 廢石量, 廢石的銅
+local function phi(x)          -- 標準常態的累積分布（Abramowitz–Stegun 7.1.26 的 erf）
+	local z = math.abs(x) / math.sqrt(2)
+	local t = 1 / (1 + 0.3275911 * z)
+	local y = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * math.exp(-z * z)
+	return x >= 0 and 0.5 * (1 + y) or 0.5 * (1 - y)
+end
+M.phi = phi
+function M.sort(t, c, T, sigma, p)
+	if t <= 0 then return 0, 0, 0, 0 end
+	if c <= 0 then return 0, 0, t, 0 end
+	if T <= 0 then return t, t * c, 0, 0 end
+	local a = math.log(T / c) / sigma
+	local w, L = phi(a + sigma / 2), phi(a - sigma / 2)
+	p = p or 1
+	L = p * L + (1 - p) * w
+	return t * (1 - w), t * c * (1 - L), t * w, t * c * L
 end
 
 -- 同一族金屬的碎石成分（例如原礦、精礦、尾礦）互相混合：按含銅量合併成一種。
