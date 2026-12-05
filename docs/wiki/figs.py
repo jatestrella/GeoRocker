@@ -70,12 +70,9 @@ def dist_fig(c=0.005, T=0.003):
 		out.append(f'<path class="ax" d="M{X(g):.1f},{y0} L{X(g):.1f},{y0 + 4}"/>')
 		out.append(_txt(X(g), y0 + 17, f"{g * 100:g} %", "middle"))
 	out.append(_txt((x0 + x1) / 2, y0 + 36, "含銅量", "middle"))
-	out.append(_txt(x0 - 8, (y0 + y1) / 2, "多少", "middle", "", f'transform="rotate(-90 {x0 - 8} {(y0 + y1) / 2})"'))
 	# 門檻、平均
 	out.append(f'<path class="cut" d="M{X(T):.1f},{y1} L{X(T):.1f},{y0}"/>')
 	out.append(_txt(X(T) + 4, y1 + 10, f"門檻 T = {T * 100:g} %"))
-	out.append(f'<path class="gr" d="M{X(c):.1f},{y1 + 18} L{X(c):.1f},{y0}" stroke-dasharray="2 3"/>')
-	out.append(_txt(X(c) + 4, y1 + 28, f"平均 c = {c * 100:g} %", cls="mu"))
 	w, R = sort(c, T)
 	Lraw = phi(math.log(T / c) / SIGMA - SIGMA / 2)
 	# 圖例（圖下方）
@@ -97,8 +94,6 @@ def curve_fig(cuts=(0.002, 0.003, 0.005)):
 	Y = lambda v: y0 - (y0 - y1) * v
 	dash = {0.002: "2 3", 0.003: "", 0.005: "7 4"}
 	out = [f'<svg class="sf" viewBox="0 0 {W} {H}" width="{W}" role="img" aria-label="進料品位與拋掉的量、銅回收的關係">']
-	for v in (0.25, 0.5, 0.75, 1.0):
-		out.append(f'<path class="gr" d="M{x0},{Y(v):.1f} L{x1},{Y(v):.1f}"/>')
 	out.append(f'<path class="ax" d="M{x0},{y1 - 4} L{x0},{y0} L{x1},{y0}"/>')
 	for v in (0, 0.5, 1.0):
 		out.append(_txt(x0 - 5, Y(v) + 4, f"{v * 100:.0f} %", "end"))
@@ -125,9 +120,11 @@ def curve_fig(cuts=(0.002, 0.003, 0.005)):
 	return "".join(out)
 
 
-def sort_figs():
-	return ('<figure class="figs">' + STYLE + dist_fig() + curve_fig()
-		+ '<figcaption>左：品位分布與門檻。右：拋掉的量與銅回收。</figcaption></figure>')
+def _fig(svg, cap):
+	return f'<figure class="figs">{STYLE}{svg}<figcaption>{cap}</figcaption></figure>'
 
 
-FIGS = {"sort": sort_figs}
+FIGS = {
+	"sort_dist": lambda: _fig(dist_fig(), "一車礦（平均 0.5 %）的品位分布，門檻 0.3 %。"),
+	"sort_curve": lambda: _fig(curve_fig(), "進料品位與拋掉的量、銅回收。"),
+}
