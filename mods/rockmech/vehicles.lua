@@ -1486,7 +1486,7 @@ function V.store_fields(self, player, fields)
 			-- 叫料：付錢（錢不夠就叫買得起的量）
 			local n = cap - have
 			if not core.is_creative_enabled(name) then
-				n = math.min(n, math.floor(rockmech.money(name) / s.buy))
+				n = math.min(n, rockmech.can_buy_n(name, s.buy))
 				if n > 0 then rockmech.add_money(name, -n * s.buy) end
 			end
 			if n <= 0 then rockmech.notify(name, S("Not enough money")) end

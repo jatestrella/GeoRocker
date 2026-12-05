@@ -236,8 +236,8 @@ local function show_money(player)
 	end
 	local m = storage:get_float(MONEY .. acc)
 	local team = rockmech.team_of(name)
-	local amount = (m < 0 and "−" or "") .. ("$%.0f"):format(math.abs(m))
-	local text = (team and S("Team @1   Funds @2", team, amount) or S("Funds @1", amount))
+	local text = rockmech.owner_funded and S("Total spent @1", rockmech.funds_text(name))
+		or (team and S("Team @1   Funds @2", team, rockmech.funds_text(name)) or S("Funds @1", rockmech.funds_text(name)))
 	-- 價格漲跌：身上帶著廣播收音機才顯示（market.lua）；沒有就去貨櫃辦公室的告示板看
 	if rockmech.has_radio and rockmech.has_radio(player) then
 		for _, o in ipairs(cfg.active_ores) do text = text .. "\n" .. price_text(o) end
@@ -269,6 +269,21 @@ function rockmech.add_money(name, amount)
 		local p = core.get_player_by_name(n)
 		if p then show_money(p) end
 	end
+end
+
+-- 業主出資（cfg.funding = owner）：經費由業主付，錢永遠夠；帳戶從 0 開始往下扣，顯示成總花費（往上加）
+rockmech.owner_funded = cfg.funding == "owner"
+function rockmech.can_pay(name, cost) return rockmech.owner_funded or rockmech.money(name) >= cost end
+-- 單價 unit 的東西最多買得起幾個
+function rockmech.can_buy_n(name, unit)
+	if rockmech.owner_funded then return math.huge end
+	return math.floor(rockmech.money(name) / unit)
+end
+function rockmech.spent(name) return -rockmech.money(name) end
+-- 右上角、各個選單顯示的金額：一般是資金，業主出資是總花費
+function rockmech.funds_text(name)
+	local v = rockmech.owner_funded and rockmech.spent(name) or rockmech.money(name)
+	return (v < -0.5 and "−" or "") .. ("$%.0f"):format(math.abs(v))
 end
 
 core.register_on_joinplayer(function(player)

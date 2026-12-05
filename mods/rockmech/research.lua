@@ -208,7 +208,8 @@ local function form(name, who)
 	local acc = rockmech.account_of(name)
 	local npc = NPCS[who]
 	local job = job_of(acc, who)
-	local head = rockmech.team_of(name) and S("@1  Team @2 funds: @3", S(npc.title), tostring(rockmech.team_of(name)), money_text(rockmech.money(name)))
+	local head = rockmech.owner_funded and S("@1  Total spent: @2", S(npc.title), rockmech.funds_text(name))
+		or rockmech.team_of(name) and S("@1  Team @2 funds: @3", S(npc.title), tostring(rockmech.team_of(name)), money_text(rockmech.money(name)))
 		or S("@1  Funds: @2", S(npc.title), money_text(rockmech.money(name)))
 	local out = {"formspec_version[6]size[15,16]", ("label[0.5,0.6;%s]"):format(core.formspec_escape(head))}
 	if job then
@@ -328,7 +329,7 @@ core.register_on_player_receive_fields(function(player, formname, fields)
 				rockmech.notify(name, S("[Mechanic] Already repairing another vehicle; one at a time"))
 			elseif d then
 				local cost, secs = repair_quote(d)
-				if rockmech.money(name) < cost then
+				if not rockmech.can_pay(name, cost) then
 					rockmech.notify(name, S("[Mechanic] Not enough money: repairing this one costs @1", money_text(cost)))
 				else
 					rockmech.add_money(name, -cost)
@@ -353,7 +354,7 @@ core.register_on_player_receive_fields(function(player, formname, fields)
 				rockmech.notify(name, S("[Research lab] Already at the maximum level"))
 			elseif not rockmech.has_account(name) then
 				rockmech.notify(name, S("[Research lab] You are not in a team yet, so you have no funds"))
-			elseif rockmech.money(name) < cost then
+			elseif not rockmech.can_pay(name, cost) then
 				rockmech.notify(name, S("[Research lab] Not enough money: @1 Lv@2 costs @3", S(it.label), tostring(lv + 1), money_text(cost)))
 			else
 				rockmech.add_money(name, -cost)

@@ -394,7 +394,7 @@ local function form(name)
 	local acc = rockmech.account_of(name)
 	local paid = storage:get_int(PAID .. acc) == rockmech.market_day() + 1     -- 存 day + 1（0 = 沒付過）
 	local out = {"formspec_version[6]size[11,10]", ("label[0.5,0.6;%s]"):format(F(S("Economic Analyst")))}
-	loan_form(out, name, 1.2)
+	if not rockmech.owner_funded then loan_form(out, name, 1.2) end      -- 業主出資：不用借錢
 	if paid then
 		local y = 2.7
 		for _, l in ipairs(report(name)) do
@@ -421,7 +421,7 @@ end
 core.register_on_player_receive_fields(function(player, formname, fields)
 	if formname ~= FORM then return end
 	local name = player:get_player_name()
-	if loan_fields(name, fields) then
+	if not rockmech.owner_funded and loan_fields(name, fields) then
 		core.show_formspec(name, FORM, form(name))
 		return true
 	end
@@ -429,7 +429,7 @@ core.register_on_player_receive_fields(function(player, formname, fields)
 		local acc = rockmech.account_of(name)
 		local day1 = rockmech.market_day() + 1
 		if storage:get_int(PAID .. acc) ~= day1 then
-			if rockmech.money(name) < REPORT_COST then
+			if not rockmech.can_pay(name, REPORT_COST) then
 				rockmech.notify(name, S("[Analyst] Not enough money: the report costs $@1", REPORT_COST))
 				return true
 			end

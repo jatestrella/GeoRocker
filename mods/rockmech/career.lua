@@ -627,7 +627,8 @@ local function shop_form(name, kind)
 	local who = booth and booth.title or S("Supplier")
 	local team = rockmech.team_of(name)
 	local money = ("%.0f"):format(rockmech.money(name))
-	local head = team and S("@1   Team @2 funds $@3", who, team, money)
+	local head = rockmech.owner_funded and S("@1   Total spent @2", who, rockmech.funds_text(name))
+		or team and S("@1   Team @2 funds $@3", who, team, money)
 		or (rockmech.has_account(name) or not cfg.teacher) and S("@1   Funds $@2", who, money)      -- 不是教學地圖：沒有「等老師分組」
 		or S("@1   You are not in a team yet; you will have funds once the teacher assigns you to a team", who)
 	local tabs = shop_tabs(kind)
@@ -741,7 +742,7 @@ core.register_on_player_receive_fields(function(player, formname, fields)
 			local inv = player:get_inventory()
 			local ok, msg = true, nil
 			local cost = rockmech.shop_price(it)
-			if rockmech.money(name) < cost then
+			if not rockmech.can_pay(name, cost) then
 				rockmech.notify(name, S("[Supplier] Not enough money: @1 costs $@2", S(it.label), ("%d"):format(cost)))
 				ok = false
 			elseif operator and not inv:room_for_item("main", stack) then

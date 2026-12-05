@@ -732,7 +732,7 @@ mix = function(pos, clicker, itemstack)
 	local fee = rockmech.cfg.water_fee or 0
 	local paying = fee > 0 and rockmech.has_account and rockmech.has_account(name)
 	if paying then
-		n = math.min(n, math.floor(rockmech.money(name) / fee))
+		n = math.min(n, rockmech.can_buy_n(name, fee))
 		if n <= 0 then
 			rockmech.notify(name, S("[Slurry tank] Not enough money for the water ($@1/m³)", ("%d"):format(fee)))
 			return itemstack

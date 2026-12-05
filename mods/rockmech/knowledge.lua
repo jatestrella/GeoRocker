@@ -183,7 +183,7 @@ function rockmech.knowledge_hire(name)
 		rockmech.notify(name, S("[Geologist] Already hired, @1 left", mmss(hire_left(acc))))
 	elseif not rockmech.has_account(name) then
 		rockmech.notify(name, S("[Geologist] You are not in a team yet, so you have no funds"))
-	elseif rockmech.money(name) < HIRE_COST then
+	elseif not rockmech.can_pay(name, HIRE_COST) then
 		rockmech.notify(name, S("[Geologist] Not enough money: hiring costs @1", money_text(HIRE_COST)))
 	else
 		rockmech.add_money(name, -HIRE_COST)
@@ -1182,7 +1182,8 @@ if core.get_modpath("sfinv") and sfinv and cfg.career then
 			end
 			if rockmech.has_account and rockmech.has_account(name) then
 				-- 教學地圖：資金跟名字同一行（右邊）
-				fs[#fs + 1] = ("label[%g,0;%s]"):format(rockmech.cfg.teacher and 5 or 0, F(S("Funds: $@1", ("%.0f"):format(rockmech.money(name)))))
+				fs[#fs + 1] = ("label[%g,0;%s]"):format(rockmech.cfg.teacher and 5 or 0, F(rockmech.owner_funded and S("Total spent: @1", rockmech.funds_text(name))
+					or S("Funds: $@1", ("%.0f"):format(rockmech.money(name)))))
 			end
 			if #fs > 0 then y = 0.5 end
 			fs[#fs + 1] = ("label[0,%g;%s]"):format(y, F(S("Your abilities")))

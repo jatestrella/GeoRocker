@@ -176,7 +176,7 @@ function rockmech.batch_make(pos)
 	elseif on_tap(pos) then
 		local fee = CC.WATER * (cfg.water_fee or 0)
 		if fee > 0 then
-			if rockmech.money(owner) < fee then return nil, S("Not enough money for the water") end
+			if not rockmech.can_pay(owner, fee) then return nil, S("Not enough money for the water") end
 			rockmech.add_money(owner, -fee)
 		end
 	else

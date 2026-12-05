@@ -76,7 +76,7 @@ function rockmech.waste_bin_haul(pos, name)
 	if core.get_node(pos).name ~= BIN or not may(pos, name) then return nil end
 	local inv = core.get_meta(pos):get_inventory()
 	if inv:is_empty("main") then return nil, S("[Waste bin] The bin is empty") end
-	if rockmech.money(name) < FEE then return nil, S("[Waste bin] Not enough money: hauling costs $@1", tostring(FEE)) end
+	if not rockmech.can_pay(name, FEE) then return nil, S("[Waste bin] Not enough money: hauling costs $@1", tostring(FEE)) end
 	rockmech.add_money(name, -FEE)
 	inv:set_list("main", {})
 	inv:set_size("main", SLOTS)

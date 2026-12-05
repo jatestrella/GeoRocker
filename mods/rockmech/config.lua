@@ -1406,6 +1406,10 @@ function config.load(get, opts)
 	if sc == nil then sc = cfg.teacher end
 	cfg.sell_crusher = sc
 	cfg.career_start = math.max(0, tonumber(get("rockmech_career_start")) or 23000)
+	-- 業主出資（economy.lua）：rockmech_funding = owner（穿山隧道這種公共工程，經費由業主付）。錢永遠夠，
+	--   右上角顯示總花費（往上加），沒有起始資金、貸款，工程目標不發獎金、改記完成時的總花費
+	cfg.funding = get("rockmech_funding") == "owner" and "owner" or nil
+	if cfg.funding then cfg.career_start = 0 end
 	-- 單機地圖開放連線時：coop 合作（共用營地主人的帳戶）、compete 競爭（每人自己的帳戶，收煤站的錢給蓋的人）
 	cfg.multiplayer = get("rockmech_multiplayer") == "compete" and "compete" or "coop"
 	-- 分組（class/team.lua）：組數（A, B, …）、各組營地沿 z 相隔幾公尺、名單檔（世界資料夾裡）、名單外的名稱能不能登入

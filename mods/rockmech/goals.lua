@@ -5,6 +5,7 @@
 --
 -- goals.txt 的格式（# 開頭是註解）：
 --   條件 參數 | 目標 | 提示 | 獎勵（提示、獎勵可以省略；獎勵是金額，例如 $5000 或 5000，完成那一步就入帳）
+--   業主出資的地圖（rockmech_funding = owner）不發獎金，改記每一步完成時的總花費（工程紀錄）
 -- 條件類型（別的模組用 rockmech.goals.register 加）：
 --   visit x,z 半徑    或 visit x,y,z 半徑    走到那附近（有給 y 時高低也要在半徑內）
 --   money 金額                              資金達到
@@ -133,11 +134,17 @@ local function tick(player)
 	end
 	if done then
 		g.done[g.i] = now - g.t0
+		if rockmech.owner_funded then
+			g.cost = g.cost or {}
+			g.cost[g.i] = rockmech.spent(name)
+		end
 		g.i = g.i + 1
 		if not steps[g.i] then g.all_t = now - g.t0 end
 		save(acc)
 		rockmech.notify_account(acc, core.colorize("#ffe080", S("Goal complete: @1", s.title)))
-		if s.reward ~= 0 then
+		if rockmech.owner_funded then
+			rockmech.notify_account(acc, S("Total spent @1, @2 min", money(rockmech.spent(name)), minutes(g.done[g.i - 1])))
+		elseif s.reward ~= 0 then
 			rockmech.add_money(name, s.reward)
 			rockmech.notify_account(acc, S("Reward @1", money(s.reward)))
 		end
@@ -168,8 +175,10 @@ local function page(player)
 	local y = 0.6
 	for k, s in ipairs(steps) do
 		local line
-		local title = s.reward ~= 0 and s.title .. "  " .. S("(reward @1)", money(s.reward)) or s.title
-		if g.done[k] then line = core.colorize("#80e080", "✓ " .. k .. ". " .. title .. "   " .. S("@1 min", minutes(g.done[k])))
+		local title = s.reward ~= 0 and not rockmech.owner_funded and s.title .. "  " .. S("(reward @1)", money(s.reward)) or s.title
+		if g.done[k] then
+			local rec = g.cost and g.cost[k] and S("Total spent @1, @2 min", money(g.cost[k]), minutes(g.done[k])) or S("@1 min", minutes(g.done[k]))
+			line = core.colorize("#80e080", "✓ " .. k .. ". " .. title .. "   " .. rec)
 		elseif k == g.i then line = core.colorize("#ffe080", "▶ " .. k .. ". " .. title)
 		else line = core.colorize("#a0a0a0", "    " .. k .. ". " .. title) end
 		fs[#fs + 1] = ("label[0,%g;%s]"):format(y, F(line))
