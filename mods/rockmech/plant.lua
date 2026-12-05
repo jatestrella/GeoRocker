@@ -47,7 +47,7 @@ function rockmech.plant_cutoff(meta, ore)
 	return v > 0 and v or ore.metal.cutoff
 end
 local function side_label(sd, ore)
-	if ore.metal then return sd.key == "p" and S(ore.product) or S("Waste rock") end      -- 銅：高品位銅礦石、廢石
+	if ore.metal then return sd.key == "p" and S(ore.product) or S("Waste rock") end      -- 銅：高品位銅礦石、廢石（矸石是煤的用語）
 	return sd.key == "p" and S(ore.product or "Clean coal") or sd.label
 end
 -- 金屬礦（銅）：兩座塔吐出來的都是銅礦碎石，塔裡記的是含銅量（噸）；含銅超過原礦刻度的（舊存檔的精礦）出精礦碎石。
@@ -257,12 +257,16 @@ local function sort_rows(meta, ore)
 		if math.abs(v - T) < 1e-9 then idx = i end
 	end
 	local c = meta:get_float("last_c")
-	-- 第二行：還沒進料是說明，進過料是最近一批的結果（拋掉多少量、銅回收多少）
-	local line = c > 0 and S("Last feed @1 Cu: @2 of the rock rejected, copper recovery @3",
-			("%.2f%%"):format(c * 100), ("%.0f%%"):format(meta:get_float("last_w") * 100), ("%.0f%%"):format((1 - meta:get_float("last_l")) * 100))
-		or S("Rock below the cutoff grade is rejected whole")
-	return ("label[0.5,1.8;%s]dropdown[2.4,1.45;1.4,0.7;cutoff;%s;%d;false]label[0.5,2.4;%s]"):format(core.formspec_escape(S("Cutoff grade")),
-		table.concat(list, ","), idx, core.formspec_escape(line))
+	-- 下面兩行：還沒進料是說明，進過料是最近一批的結果（分到廢石的比例；進料含銅、銅回收）
+	local l1, l2
+	if c > 0 then
+		l1 = S("Copper ore below the @1 cutoff grade: @2, separated to the waste pile", pc(T), ("%.0f%%"):format(meta:get_float("last_w") * 100))
+		l2 = S("Feed @1 Cu, copper recovery @2", ("%.2f%%"):format(c * 100), ("%.0f%%"):format((1 - meta:get_float("last_l")) * 100))
+	else
+		l1, l2 = S("Copper ore below the cutoff grade is separated to the waste pile"), ""
+	end
+	return ("label[0.5,1.8;%s]dropdown[2.4,1.45;1.4,0.7;cutoff;%s;%d;false]label[0.5,2.4;%s]label[0.5,3.0;%s]"):format(core.formspec_escape(S("Cutoff grade")),
+		table.concat(list, ","), idx, core.formspec_escape(l1), core.formspec_escape(l2))
 end
 
 local function formspec(pos)
@@ -270,7 +274,7 @@ local function formspec(pos)
 	local ore = ore_of(meta)
 	local parts = info(meta)
 	local stopped = meta:get_int("stopped") == 1
-	local dy = ore.metal and 0.6 or 0          -- 銅多一行（門檻品位的說明或最近進料的結果）
+	local dy = ore.metal and 1.2 or 0          -- 銅多兩行（門檻品位的說明或最近進料的結果）
 	return table.concat({
 		("formspec_version[6]size[9,%g]"):format(4.5 + dy),
 		("label[0.5,0.6;%s]"):format(core.formspec_escape(title(ore, stopped))),

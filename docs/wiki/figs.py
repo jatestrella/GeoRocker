@@ -69,7 +69,7 @@ def dist_fig(c=0.005, T=0.003):
 	for g in (0, 0.005, 0.01, 0.015):
 		out.append(f'<path class="ax" d="M{X(g):.1f},{y0} L{X(g):.1f},{y0 + 4}"/>')
 		out.append(_txt(X(g), y0 + 17, f"{g * 100:g} %", "middle"))
-	out.append(_txt((x0 + x1) / 2, y0 + 36, "各段的含銅量", "middle"))
+	out.append(_txt((x0 + x1) / 2, y0 + 36, "含銅量", "middle"))
 	out.append(_txt(x0 - 8, (y0 + y1) / 2, "多少", "middle", "", f'transform="rotate(-90 {x0 - 8} {(y0 + y1) / 2})"'))
 	# 門檻、平均
 	out.append(f'<path class="cut" d="M{X(T):.1f},{y1} L{X(T):.1f},{y0}"/>')
@@ -81,9 +81,9 @@ def dist_fig(c=0.005, T=0.003):
 	# 圖例（圖下方）
 	ly = y0 + 58
 	out.append(f'<path class="rock" d="M{x0},{ly - 4} L{x0 + 22},{ly - 4}"/>')
-	out.append(_txt(x0 + 28, ly, f"岩塊的量；塗色面積 = 拋掉的量 w = {w * 100:.0f} %", cls="lr"))
+	out.append(_txt(x0 + 28, ly, f"岩塊：塗色 = w（{w * 100:.0f} %）", cls="lr"))
 	out.append(f'<path class="cu" d="M{x0},{ly + 14} L{x0 + 22},{ly + 14}"/>')
-	out.append(_txt(x0 + 28, ly + 18, f"銅在哪裡；塗色面積 = 拋掉的銅 L = {Lraw * 100:.1f} %", cls="lc"))
+	out.append(_txt(x0 + 28, ly + 18, f"銅：塗色 = L（{Lraw * 100:.1f} %）", cls="lc"))
 	out.append("</svg>")
 	return "".join(out)
 
@@ -127,8 +127,7 @@ def curve_fig(cuts=(0.002, 0.003, 0.005)):
 
 def sort_figs():
 	return ('<figure class="figs">' + STYLE + dist_fig() + curve_fig()
-		+ '<figcaption>左：一車礦（平均 0.5 %）各段的含銅分布，門檻 0.3 % 左邊的段被拋掉；兩塊面積就是公式裡的 w 和 L。'
-		+ '右：進料品位不同時，拋掉的量（藍）和銅回收（橘，含分選精度 0.8）。</figcaption></figure>')
+		+ '<figcaption>左：品位分布與門檻。右：拋掉的量與銅回收。</figcaption></figure>')
 
 
 FIGS = {"sort": sort_figs}
