@@ -58,6 +58,7 @@ local function bh_label(acc, n)
 end
 rockmech.borehole_label = bh_label
 rockmech.find_borehole = find_bh          -- 點荷重試驗（testing.lua）讀岩芯
+rockmech.boreholes = logs_of               -- 工程目標（goals.lua）：這個帳戶鑽過的孔（每筆有 n、pos、depth）
 local NAME_MAX = 20          -- 名字最多幾個字
 
 -- Priest & Hudson：節理頻率 λ（條/m）→ RQD（%）

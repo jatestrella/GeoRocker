@@ -235,6 +235,7 @@ dofile(modpath .. "/haulroad.lua")       -- 往電廠的道路：地磅站換手
 dofile(modpath .. "/passroad.lua")       -- 翻山道路（穿山地圖）：小鎮之字形爬過鞍部到南邊谷地
 dofile(modpath .. "/stockyard.lua")      -- 煤礦堆置處：自己劃的煤堆、煤商不定期來買
 dofile(modpath .. "/mentor.lua")         -- 老礦工：單機經營模式一開始在附近晃、聊天式的小任務
+dofile(modpath .. "/goals.lua")          -- 工程目標：地圖的 goals.txt 一步一步的目標，右上角顯示、背包「目標」頁
 dofile(modpath .. "/mohr.lua")         -- Mohr 圓的畫圖
 dofile(modpath .. "/tablet.lua")       -- 數值分析平板：手上的螢幕畫指著那一格的 Mohr 圓
 dofile(modpath .. "/stressmeter.lua")   -- 量應力：平板千斤頂、孔內應力計
