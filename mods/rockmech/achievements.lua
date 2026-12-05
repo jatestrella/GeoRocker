@@ -21,6 +21,7 @@ local LIST = {
 	{id = "blast", title = S("Fire in the hole"), desc = S("Fire a blast")},
 	{id = "smooth_blast", title = S("Smooth wall"), desc = S("Fire a smooth blast on the perimeter")},
 	{id = "rockfall_hit", title = S("Hard lesson"), desc = S("Get hit by falling rock")},
+	{id = "breakthrough", title = S("Breakthrough"), desc = S("Hole through a tunnel between its two portals")},
 	{id = "cutoff", title = S("Cutoff grade"), desc = S("Sort copper ore at the pre-sorting plant")},
 	{id = "exam", title = S("Back to school"), desc = S("Pass a training exam")},
 	{id = "exam_all", title = S("Top of the class"), desc = S("Pass every training exam")},
