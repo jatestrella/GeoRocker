@@ -34,6 +34,37 @@ end
 
 gamedata = gamedata or {}
 
+-- 成就（mods/rockmech/achievements.lua）跨地圖累積：每次主選單開起來（包括從遊戲回來），把所有世界的 achievements.txt
+-- 合併到使用者資料夾的 georocker_achievements.txt（同一個玩家、同一個成就留最早的時間）；進世界前複製成世界裡的 achievements_all.txt
+local ACH = core.get_user_path() .. DS .. "georocker_achievements.txt"
+do
+	local all, order = {}, {}
+	local function read(path)
+		local f = io.open(path, "r")
+		if not f then return end
+		for line in f:lines() do
+			local who, id, t = line:match("^([^\t]+)\t([^\t]+)\t(%d+)")
+			if who then
+				local k, n = who .. "\t" .. id, tonumber(t)
+				if not all[k] then order[#order + 1] = k end
+				if not all[k] or n < all[k] then all[k] = n end
+			end
+		end
+		f:close()
+	end
+	read(ACH)
+	for _, w in ipairs(core.get_worlds()) do
+		if w.gameid == GAME or w.gameid == "mining_sim" then read(w.path .. DS .. "achievements.txt") end
+	end
+	if #order > 0 then
+		local o = io.open(ACH, "w")
+		if o then
+			for _, k in ipairs(order) do o:write(k, "\t", all[k], "\n") end
+			o:close()
+		end
+	end
+end
+
 -- 點陣字型（俐方體11號 Cubic 11，OFL，games/georocker/fonts）：整個遊戲的文字都用它。
 -- 每次開都檢查一次（絕對路徑：資料夾搬了也跟著改），舊的安裝 git pull 之後也會換上；字型設定改了引擎會馬上重載
 do
@@ -316,6 +347,7 @@ local function start_world(sv, fields)
 		gamedata.port = core.settings:get("port") or "30000"
 		gamedata.singleplayer = true
 	end
+	if sv.path then copy_file(ACH, sv.path .. DS .. "achievements_all.txt") end      -- 成就總表（別張地圖解鎖過的）
 	core.start()
 end
 local function host_fields(fs, y)

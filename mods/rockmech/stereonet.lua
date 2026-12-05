@@ -398,6 +398,7 @@ local function measure(itemstack, user, pointed)
 	txt[#txt + 1] = S("E: write into the field notebook")
 	last[name] = {m = ms}
 	bubble(user, txt, pos)
+	if rockmech.achieve then rockmech.achieve(name, "compass") end       -- 成就（achievements.lua）
 	return itemstack
 end
 

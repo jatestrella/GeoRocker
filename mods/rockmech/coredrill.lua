@@ -698,6 +698,7 @@ local function point_load(player, pos, bh, acc, i)
 	is50 = math.floor(is50 * 100 + 0.5) / 100
 	local rec = {acc = acc, n = bh.n, d = i - 1, lith = see(name, "rockmass") and r.lith or nil, is = is50}
 	local cnt = rockmech.fieldbook_add_plt and rockmech.fieldbook_add_plt(player, rec)
+	if rockmech.achieve then rockmech.achieve(name, "plt") end
 	local where = ("%s %d–%d m"):format(label_of(bh), i - 1, i)
 	local msg = cnt and S("[Point load] @1: Is(50) = @2 MPa (field notebook, @3)", where, ("%.2f"):format(is50), tostring(cnt))
 		or S("[Point load] @1: Is(50) = @2 MPa (no field notebook: not recorded)", where, ("%.2f"):format(is50))
@@ -1178,6 +1179,7 @@ core.register_globalstep(function(dtime)
 					for i, x in ipairs(entries) do if x.acc == e.acc and x.n == e.n then at = i end end
 					entries[at or (#entries + 1)] = e
 					stack:get_meta():set_string("logs", core.serialize(entries))
+					if rockmech.achieve then rockmech.achieve(name, "core_log") end       -- 成就（achievements.lua）
 					stack:get_meta():set_string("description", S("Field notebook (@1 / @2 holes)\nRight-click a core box to log it; right-click anywhere else to see logged holes", tostring(#entries), tostring(BOOK_MAX)))
 					p:set_wielded_item(stack)
 					stop_logging(name, (e.rm and e.gr)

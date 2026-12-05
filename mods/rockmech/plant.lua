@@ -187,6 +187,7 @@ local function step(pos, dtime)
 		for k, v in pairs(add) do if v ~= 0 then meta:set_float(k, meta:get_float(k) + v) end end
 		-- 最近一批進料（右鍵選單顯示）：含銅、拋掉的量、丟掉的銅
 		if mt and feed_t > 0 then
+			if rockmech.achieve_account then rockmech.achieve_account(owner, "cutoff") end       -- 成就（achievements.lua）
 			meta:set_float("last_c", feed_cu / feed_t)
 			meta:set_float("last_w", add.r_lv / feed_t)
 			meta:set_float("last_l", feed_cu > 0 and add.r_coal / feed_cu or 0)

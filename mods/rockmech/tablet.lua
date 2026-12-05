@@ -149,6 +149,7 @@ local function big_show(player, w, st, key, plain)
 	if plain then
 		place(nil)
 	elseif st and can_mohr(name) then
+		if rockmech.achieve then rockmech.achieve(name, "mohr") end       -- 成就（achievements.lua）
 		w.big_busy = true
 		local png, ax = mohr_png(st, BW, BH, string.char(244, 246, 248, 255))
 		send(name, png, name, function(fname)

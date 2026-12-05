@@ -135,6 +135,7 @@ core.register_node(PRISM, {
 			if placer and placer:is_player() then rockmech.notify(placer:get_player_name(), S("[Monitor] Must be attached to a rock face")) end
 			return itemstack
 		end
+		if rockmech.achieve and placer and placer:is_player() then rockmech.achieve(placer:get_player_name(), "prism") end       -- 成就
 		return core.item_place_node(itemstack, placer, pointed)
 	end,
 	after_place_node = function(pos)

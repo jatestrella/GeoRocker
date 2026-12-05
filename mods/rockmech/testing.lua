@@ -38,6 +38,7 @@ core.register_tool(HAMMER, {
 		local p = pointed.under
 		local rec = {x = p.x, y = p.y, z = p.z, r = R, lith = see(name, "rockmass") and lith.name or nil}
 		local n = rockmech.fieldbook_add_schmidt and rockmech.fieldbook_add_schmidt(user, rec)
+		if rockmech.achieve then rockmech.achieve(name, "schmidt") end       -- 成就（achievements.lua）
 		if n then
 			tell(name, S("[Schmidt hammer] @1: R = @2 (recorded in the field notebook, @3 readings; right-click the notebook to see them)",
 				core.pos_to_string(p), tostring(R), tostring(n)))

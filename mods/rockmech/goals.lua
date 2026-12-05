@@ -4,7 +4,7 @@
 -- 沒有 goals.txt 的世界什麼都不顯示。進度記在 mod storage，每個帳戶一份（單機是玩家、分組是整組）。
 --
 -- goals.txt 的格式（# 開頭是註解）：
---   條件 參數 | 目標 | 提示（提示可以省略）
+--   條件 參數 | 目標 | 提示 | 獎勵（提示、獎勵可以省略；獎勵是金額，例如 $5000 或 5000，完成那一步就入帳）
 -- 條件類型（別的模組用 rockmech.goals.register 加）：
 --   visit x,z 半徑    或 visit x,y,z 半徑    走到那附近（有給 y 時高低也要在半徑內）
 --   money 金額                              資金達到
@@ -48,8 +48,13 @@ local function load()
 			if not def then err = S("unknown condition \"@1\"", kind or "")
 			elseif (p[2] or "") == "" then err = S("no goal text")
 			else args, err = def.parse(argstr) end
+			local reward = 0
+			if args and (p[4] or "") ~= "" then
+				reward = tonumber((p[4]:gsub("[%$,%s]", "")))
+				if not reward then args, err = nil, S("reward must be an amount, like $5000") end
+			end
 			if args then
-				steps[#steps + 1] = {kind = kind, args = args, title = p[2], hint = p[3] or ""}
+				steps[#steps + 1] = {kind = kind, args = args, title = p[2], hint = p[3] or "", reward = reward}
 			else
 				errors[#errors + 1] = S("goals.txt line @1: @2", ln, err or "?")
 			end
@@ -74,6 +79,7 @@ local function get(acc)
 	return g
 end
 local function save(acc) storage:set_string(KEY .. acc, core.serialize(cache[acc])) end
+local function money(v) return ((rockmech.money_text and rockmech.money_text(v) or ("$%.0f"):format(v)):gsub("^%+", "")) end
 local function minutes(sec) return ("%d"):format(math.floor((sec or 0) / 60 + 0.5)) end
 
 function G.progress(acc) return get(acc) end          -- 測試用
@@ -131,6 +137,10 @@ local function tick(player)
 		if not steps[g.i] then g.all_t = now - g.t0 end
 		save(acc)
 		rockmech.notify_account(acc, core.colorize("#ffe080", S("Goal complete: @1", s.title)))
+		if s.reward ~= 0 then
+			rockmech.add_money(name, s.reward)
+			rockmech.notify_account(acc, S("Reward @1", money(s.reward)))
+		end
 		if steps[g.i] then rockmech.notify_account(acc, S("Next goal: @1", steps[g.i].title))
 		else rockmech.notify_account(acc, core.colorize("#ffe080", S("All goals complete (@1 min)", minutes(g.all_t)))) end
 		core.sound_play("rockmech_coin", {to_player = name, gain = 0.6}, true)
@@ -158,9 +168,10 @@ local function page(player)
 	local y = 0.6
 	for k, s in ipairs(steps) do
 		local line
-		if g.done[k] then line = core.colorize("#80e080", "✓ " .. k .. ". " .. s.title .. "   " .. S("@1 min", minutes(g.done[k])))
-		elseif k == g.i then line = core.colorize("#ffe080", "▶ " .. k .. ". " .. s.title)
-		else line = core.colorize("#a0a0a0", "    " .. k .. ". " .. s.title) end
+		local title = s.reward ~= 0 and s.title .. "  " .. S("(reward @1)", money(s.reward)) or s.title
+		if g.done[k] then line = core.colorize("#80e080", "✓ " .. k .. ". " .. title .. "   " .. S("@1 min", minutes(g.done[k])))
+		elseif k == g.i then line = core.colorize("#ffe080", "▶ " .. k .. ". " .. title)
+		else line = core.colorize("#a0a0a0", "    " .. k .. ". " .. title) end
 		fs[#fs + 1] = ("label[0,%g;%s]"):format(y, F(line))
 		y = y + 0.45
 	end
@@ -235,8 +246,7 @@ G.register("money", {
 	end,
 	check = function(player, acc, a)
 		local m = rockmech.money(player:get_player_name())      -- money() 吃玩家名稱，自己換成帳戶
-		local fmt = rockmech.money_text or function(v) return ("$%.0f"):format(v) end
-		return m >= a.n, fmt(m) .. " / " .. fmt(a.n)
+		return m >= a.n, money(m) .. " / " .. money(a.n)
 	end,
 })
 

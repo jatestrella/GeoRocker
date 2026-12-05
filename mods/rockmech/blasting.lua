@@ -205,6 +205,11 @@ function rockmech.blast_charge(center, R, floor_y, D)
 	if bcfg.enabled and R > 0 then
 		rockmech.blast_rock(center, R, floor_y, D)
 	end
+	-- 成就（achievements.lua）：不知道是誰起爆的，附近的人都算；勻滑開炸藥包的擾動 D 是 smooth_d
+	if rockmech.achieve_near then
+		rockmech.achieve_near(center, 80, "blast")
+		if D and bcfg.smooth_d and D <= bcfg.smooth_d + 1e-9 then rockmech.achieve_near(center, 80, "smooth_blast") end
+	end
 end
 
 tnt.boom = function(pos, def)

@@ -67,6 +67,7 @@ function rockmech.impact_hit(pos, m, v, hits, now, dtime)
 					if dmg >= 1 and not target:get_armor_groups().immortal then
 						target:set_hp(target:get_hp() - dmg, {type = "set_hp", from = "mod", rockmech = "rockfall"})
 						rockmech.notify(target:get_player_name(), S("[Rockfall] You were hit (@1 kJ) and lost @2 HP", ("%.0f"):format(kj), ("%d"):format(dmg)))
+						if rockmech.achieve then rockmech.achieve(target:get_player_name(), "rockfall_hit") end       -- 成就
 					end
 				elseif rockmech.vehicles.damage then
 					rockmech.vehicles.damage(target:get_luaentity(), kj)

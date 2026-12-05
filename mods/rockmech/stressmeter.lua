@@ -19,6 +19,7 @@ local function bubble(player, lines, pos)
 	if rockmech.info_bubble then rockmech.info_bubble(player, lines, pos) end
 end
 local function record(player, pos, lith, txt)
+	if rockmech.achieve then rockmech.achieve(player:get_player_name(), "stress_measure") end       -- 成就（achievements.lua）
 	if not rockmech.fieldbook_add_schmidt then return false end
 	return rockmech.fieldbook_add_schmidt(player, {x = pos.x, y = pos.y, z = pos.z, lith = lith and lith.name, txt = txt}) ~= nil
 end

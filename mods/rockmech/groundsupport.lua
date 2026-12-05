@@ -266,6 +266,7 @@ core.register_craftitem(BOLT_ITEM, {
 			return itemstack
 		end
 		if not creative(placer) then itemstack:take_item() end
+		if rockmech.achieve and placer and placer:is_player() then rockmech.achieve(placer:get_player_name(), "bolt") end       -- 成就
 		resolve(p)
 		return itemstack
 	end,

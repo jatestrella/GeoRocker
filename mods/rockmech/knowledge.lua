@@ -888,6 +888,12 @@ core.register_on_player_receive_fields(function(player, formname, fields)
 		meta:set_string(KNOW .. ab, "1")
 		msg = S("@1/@2 correct: passed! You have learned \"@3\".", tostring(right), tostring(#s.qs), S(AB[ab].label))
 		core.log("action", ("[rockmech] exam %s passed %s (%d/%d)"):format(name, ab, right, #s.qs))
+		if rockmech.achieve then       -- 成就（achievements.lua）
+			rockmech.achieve(name, "exam")
+			local all = true
+			for _, a in ipairs(ABILITIES) do if meta:get_string(KNOW .. a.key) ~= "1" then all = false end end
+			if all then rockmech.achieve(name, "exam_all") end
+		end
 		if rockmech.account_of then
 			for _, m in ipairs(rockmech.account_members(rockmech.account_of(name))) do
 				rockmech.notify(m, S("[Training] @1 passed \"@2\"", name, S(AB[ab].label)))
