@@ -3,6 +3,7 @@
 # 條目資料都在下面：MECHANICS（機制）、CATEGORIES／ITEMS（元件）。改了遊戲的價格、操作、機制，就改這裡再跑一次。
 import html, os, re
 import mathml
+import figs          # 內嵌 SVG 圖
 
 E = html.escape
 
@@ -164,6 +165,7 @@ MECHANICS = [
 <li>Φ：標準常態累積分布（試算表的 NORM.S.DIST）；σ = 0.6：<b>品位變異</b>（各段品位差多少）；p = 0.8：<b>分選精度</b>（感測器量得準不準，量不準的部分等於隨便丟；研發每級 + 0.04，最高 1）。</li>
 <li>例：c = 0.5 %、T = 0.3 %。ln(0.3 ÷ 0.5) = −0.511；w = Φ((−0.511 + 0.18) ÷ 0.6) = Φ(−0.55) = 29 %；Φ((−0.511 − 0.18) ÷ 0.6) = Φ(−1.15) = 12.5 %；R = 1 − 0.8 × 12.5 % − 0.2 × 29 % = 84 %；產品 = 0.5 % × 0.84 ÷ 0.71 = 0.59 %，廢石 = 0.5 % × 0.16 ÷ 0.29 = 0.27 %。</li>
 </ul>
+<!--FIG:sort-->
 <ul>
 <li>廢石塔出來的還是銅礦碎石（含銅很低），載去廢石場倒。</li>
 <li>有破碎站的舊地圖：原礦直接送破碎站等於<b>外包選礦</b>（浮選），回收率最高 85 % × 0.9，每噸尾礦付 $20 廢料處理費，截止品位約 0.34 % Cu。舊存檔的銅精礦一樣送破碎站賣。</li>
@@ -1173,6 +1175,7 @@ def page():
 	# 機制頁
 	gname = dict(MECH_GROUPS)
 	for mid, title, g, content in MECHANICS:
+		for k, fn in figs.FIGS.items(): content = content.replace(f"<!--FIG:{k}-->", fn())      # figs.py 的內嵌圖
 		extra = FORMULAS.get(mid)
 		if extra: content += "<h2>計算公式</h2>" + extra
 		pages.append(f'<article class="page mech" id="{mid}"><p class="crumb"><a href="#home">首頁</a> › 機制 › {E(gname[g])}</p><h1>{E(title)}</h1>{content}</article>')
