@@ -971,6 +971,13 @@ function config.load(get, opts)
 		if hgx then cfg.haul_gates[#cfg.haul_gates + 1] = {x = math.floor(tonumber(hgx) + 0.5), z = math.floor(tonumber(hgz) + 0.5)} end
 	end
 	cfg.haul_gate = cfg.haul_gates[1]
+	-- 相連地圖（link.lua，單機）：rockmech_link = 地圖id:名稱:x,z;…  路從小鎮接到 (x, z)（地圖邊緣山腳前），開車或走到路底就換到那張地圖
+	--   （存檔、回主選單、主選單直接開另一張；兩邊的出入口要互相寫對方的地圖 id）
+	cfg.links = {}
+	for item in (get("rockmech_link") or ""):gmatch("[^;]+") do
+		local id, nm, lx, lz = item:match("^%s*([%w_]+)%s*:%s*(.-)%s*:%s*(%-?[%d%.]+)%s*,%s*(%-?[%d%.]+)%s*$")
+		if id then cfg.links[#cfg.links + 1] = {map = id, name = nm ~= "" and nm or id, x = math.floor(tonumber(lx) + 0.5), z = math.floor(tonumber(lz) + 0.5)} end
+	end
 	-- 小鎮在哪一帶 rockmech_village_site = x,z：在這附近 120 m 內找最平的地方（沒寫：出生點 500 m 內）
 	local vsx, vsz = (get("rockmech_village_site") or ""):match("^%s*(%-?[%d%.]+)%s*,%s*(%-?[%d%.]+)%s*$")
 	if vsx then cfg.village_site = {x = tonumber(vsx), z = tonumber(vsz)} end

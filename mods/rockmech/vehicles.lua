@@ -1527,6 +1527,23 @@ function V.seat_driver(self, player)
 	player:set_camera({mode = "first"})
 	set_seated(player, true)
 end
+-- 讓 player 當駕駛上車（換地圖到了另一張地圖，link.lua）：跟右鍵上車一樣，不檢查距離、手上的東西
+function V.board_driver(self, player)
+	local def = TYPES[self.vkind]
+	self.driver = player:get_player_name()
+	player:set_detach()
+	if def.pushed then
+		player:set_attach(self.object, "", {x = 0, y = -def.half * 10, z = def.push_z * 10}, {x = 0, y = 180, z = 0})
+		player:set_look_horizontal(self.object:get_yaw() + math.pi)
+	else
+		player:set_attach(self.object, "", seat_pos(def), {x = 0, y = 0, z = 0})
+		player:set_look_horizontal(self.object:get_yaw())
+	end
+	player:set_eye_offset(eye_offset(def), {x = 0, y = 15, z = -5})
+	player:set_camera({mode = "first"})
+	set_seated(player, true, def.pushed and "stand")
+	if V.update_hud then V.update_hud(self) end
+end
 -- 追蹤相機時人掛在車子後上方的相機點上：身體、名牌藏起來（駕駛座上另外有一個人偶，V.cab_figure），不然別人看到人飄在空中
 local function chase_hide(self, d, on)
 	if not d then return end

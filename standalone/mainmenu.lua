@@ -218,18 +218,33 @@ end
 local function map_by_id(id)
 	for _, m in ipairs(maps()) do if m.id == id then return m end end
 end
+-- 相連地圖（mods/rockmech/link.lua）：開到地圖邊緣換過去的世界，georocker.conf 記 home = 第一個世界的資料夾，清單上不另外列；
+-- 第一個世界的 georocker.conf 記 current = 現在在哪個世界，「繼續遊戲」開那個，刪除時整組一起刪
 local function saves()
 	local out = {}
-	for i, w in ipairs(core.get_worlds()) do
+	local worlds = core.get_worlds()
+	for i, w in ipairs(worlds) do
 		if w.gameid == GAME then
 			local c = Settings(w.path .. DS .. "georocker.conf")
-			local sv = {index = i, folder = w.name, path = w.path, title = c:get("title"), mode = c:get("mode"), kind = c:get("kind") or ""}
-			if not sv.mode then
-				local m = map_by_id(w.name:match("^map_(.+)$") or "")
-				sv.mode, sv.kind = m and m.mode or "solo", m and m.title or ""
+			if not c:get("home") then
+				local sv = {index = i, folder = w.name, path = w.path, title = c:get("title"), mode = c:get("mode"), kind = c:get("kind") or "",
+					group = {w.name}}
+				if not sv.mode then
+					local m = map_by_id(w.name:match("^map_(.+)$") or "")
+					sv.mode, sv.kind = m and m.mode or "solo", m and m.title or ""
+				end
+				sv.title = sv.title or w.name
+				for j, x in ipairs(worlds) do
+					if x.gameid == GAME and x.name ~= w.name then
+						local xc = Settings(x.path .. DS .. "georocker.conf")
+						if xc:get("home") == w.name then
+							sv.group[#sv.group + 1] = x.name
+							if c:get("current") == x.name then sv.index, sv.path, sv.kind = j, x.path, xc:get("kind") or sv.kind end
+						end
+					end
+				end
+				out[#out + 1] = sv
 			end
-			sv.title = sv.title or w.name
-			out[#out + 1] = sv
 		end
 	end
 	table.sort(out, function(a, b) return a.title:lower() < b.title:lower() end)
@@ -723,7 +738,10 @@ core.button_handler = function(fields)
 			if not state.confirm then state.confirm = true
 			else
 				state.confirm = false
-				core.delete_world(sv.index)
+				for k = #sv.group, 1, -1 do                 -- 相連的世界一起刪（刪一個，後面的編號會變，每次重找）
+					local idx = world_index(sv.group[k])
+					if idx then core.delete_world(idx) end
+				end
 				state.sel, state.msg = nil, "已刪除「" .. sv.title .. "」"
 			end
 		end
@@ -782,9 +800,59 @@ do
 end
 refresh()
 
+-- 相連地圖（mods/rockmech/link.lua）：遊戲裡開到地圖邊緣的路底，寫了 link_travel.txt（要去哪張）、link_cargo.txt（背包、車）
+-- 就關掉回到這裡 → 找同一組裡那張地圖的世界（第一次去就從範本建一個，記 home）→ 貨搬過去成 link_arrive.txt → 直接開
+local function link_travel()
+	for _, w in ipairs(core.get_worlds()) do
+		if w.gameid == GAME then
+			local tf = w.path .. DS .. "link_travel.txt"
+			local f = io.open(tf, "r")
+			local txt = f and f:read("*a")
+			if f then f:close() end
+			if txt and txt:find("%S") then
+				local o = io.open(tf, "w")                -- 清掉：只換一次
+				if o then o:close() end
+				local to = txt:match("to%s*=%s*([%w_]+)")
+				local home = Settings(w.path .. DS .. "georocker.conf"):get("home") or w.name
+				local _, hw = world_index(home)
+				local m = to and map_by_id(to)
+				if not (hw and m) then state.msg = "找不到要去的地圖：" .. tostring(to); return end
+				local hc = Settings(hw.path .. DS .. "georocker.conf")
+				local target = hc:get("map") == to and hw or nil
+				for _, x in ipairs(core.get_worlds()) do
+					if not target and x.gameid == GAME and Settings(x.path .. DS .. "georocker.conf"):get("home") == home
+							and Settings(x.path .. DS .. "georocker.conf"):get("map") == to then
+						target = x
+					end
+				end
+				if not target then
+					local sv, err = create_save(m, unique_title((hc:get("title") or home) .. "・" .. m.title), m.title)
+					if not sv then state.msg = err; return end
+					local nc = Settings(sv.path .. DS .. "georocker.conf")
+					nc:set("home", home)
+					nc:write()
+					local _, tw = world_index(sv.folder)
+					target = tw
+				end
+				if not target then return end
+				copy_file(w.path .. DS .. "link_cargo.txt", target.path .. DS .. "link_arrive.txt")
+				local o2 = io.open(w.path .. DS .. "link_cargo.txt", "w")
+				if o2 then o2:close() end
+				hc:set("current", target.name)
+				hc:write()
+				gamedata.errormessage, state.msg, state.open_net = nil, nil, false
+				state.page = "main"
+				start_world({index = world_index(target.name), folder = target.name, path = target.path, mode = "solo"}, nil)
+				return true
+			end
+		end
+	end
+end
+local travelled = link_travel()
+
 -- 測試用：設定 standalone_autotest = <地圖 id> → 開起來就對那張地圖按「新遊戲」（make_package 的檢查用，玩家不會設）
 local auto = core.settings:get("standalone_autotest")
-if auto and auto ~= "" and not gamedata.autotested then
+if auto and auto ~= "" and not gamedata.autotested and not travelled then
 	gamedata.autotested = true
 	for _, m in ipairs(maps()) do
 		if m.id == auto then

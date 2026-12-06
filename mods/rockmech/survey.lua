@@ -491,6 +491,19 @@ local function design_formspec(player)
 			end
 		end
 	end
+	-- 相連地圖的出入口（link.lua）：路、路底，字寫在點的下面（旁邊常有地磅站）
+	if rockmech.link_points then
+		for _, g in ipairs(rockmech.link_points()) do
+			if g.line then
+				for i = 1, #g.line, 4 do dot(g.line[i][1], g.line[i][2], 0.06, "#5a5a5a") end
+			end
+			dot(g.x, g.z, 0.24, "#2a5a9a")
+			if inside(g.x, g.z) then
+				local u, v = mp(g.x, g.z)
+				add(("label[%.2f,%.2f;%s]"):format(u - 0.6, v + 0.45, E(S("To @1", g.name))))
+			end
+		end
+	end
 	-- 測量樁、雷射線
 	for k, st in pairs(list) do
 		local p = core.string_to_pos(k)
