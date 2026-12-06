@@ -964,8 +964,13 @@ function config.load(get, opts)
 	-- 往電廠的道路（haulroad.lua）：rockmech_haul_gate = x,z 地磅站（出廠管制站）的位置，路從小鎮接過去，卡車在這裡換手開去電廠；
 	-- rockmech_power_plants = 名稱:單程秒:消化係數（每秒卸幾噸）;…（可以有好幾座：遠的路程久、消化快慢不同）；
 	-- rockmech_haul_rain：下雨時路程變長的比例（降雨程度 1 時 × (1 + 這個)）；rockmech_haul_fee：每趟的運費（外包司機、油錢）
-	local hgx, hgz = (get("rockmech_haul_gate") or ""):match("^%s*(%-?[%d%.]+)%s*,%s*(%-?[%d%.]+)%s*$")
-	if hgx then cfg.haul_gate = {x = math.floor(tonumber(hgx) + 0.5), z = math.floor(tonumber(hgz) + 0.5)} end
+	-- 可以有好幾座：x,z;x,z（穿山隧道南北各一座）；第一座是 cfg.haul_gate
+	cfg.haul_gates = {}
+	for item in (get("rockmech_haul_gate") or ""):gmatch("[^;]+") do
+		local hgx, hgz = item:match("^%s*(%-?[%d%.]+)%s*,%s*(%-?[%d%.]+)%s*$")
+		if hgx then cfg.haul_gates[#cfg.haul_gates + 1] = {x = math.floor(tonumber(hgx) + 0.5), z = math.floor(tonumber(hgz) + 0.5)} end
+	end
+	cfg.haul_gate = cfg.haul_gates[1]
 	-- 小鎮在哪一帶 rockmech_village_site = x,z：在這附近 120 m 內找最平的地方（沒寫：出生點 500 m 內）
 	local vsx, vsz = (get("rockmech_village_site") or ""):match("^%s*(%-?[%d%.]+)%s*,%s*(%-?[%d%.]+)%s*$")
 	if vsx then cfg.village_site = {x = tonumber(vsx), z = tonumber(vsz)} end
@@ -991,6 +996,15 @@ function config.load(get, opts)
 		local name, trip, rate = item:match("^%s*(.-)%s*:%s*([%d%.]+)%s*:%s*([%d%.]+)%s*$")
 		if name and name ~= "" then
 			cfg.plants[#cfg.plants + 1] = {name = name, trip = math.max(10, tonumber(trip)), rate = math.max(0.05, tonumber(rate))}
+		end
+	end
+	-- 土資場（外運剩餘土石方）：rockmech_spoil_site = 名稱:單程秒:收容費（$/m³）。有寫的地圖，地磅站開去土資場、取代電廠：
+	--   碎石不分種類都收，每趟付運費（rockmech_haul_fee）加收容費 × m³
+	do
+		local sn, st, sf = (get("rockmech_spoil_site") or ""):match("^%s*(.-)%s*:%s*([%d%.]+)%s*:%s*([%d%.]+)%s*$")
+		if sn and sn ~= "" then
+			cfg.spoil = {name = sn, trip = math.max(10, tonumber(st)), fee = math.max(0, tonumber(sf))}
+			cfg.plants = {{name = sn, trip = cfg.spoil.trip, rate = 5, spoil = true}}
 		end
 	end
 	cfg.haul_rain = math.max(0, tonumber(get("rockmech_haul_rain") or "") or 0.6)

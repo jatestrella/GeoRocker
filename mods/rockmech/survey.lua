@@ -478,6 +478,19 @@ local function design_formspec(player)
 		local u, v = mp(cfg.village_site.x, cfg.village_site.z)
 		add(("label[%.2f,%.2f;%s]"):format(u + 0.3, v, E(S("Town"))))
 	end
+	-- 地磅站（外運，haulroad.lua）和接過去的路
+	if rockmech.haul_gates then
+		for _, g in ipairs(rockmech.haul_gates()) do
+			if g.line then
+				for i = 1, #g.line, 4 do dot(g.line[i][1], g.line[i][2], 0.06, "#5a5a5a") end
+			end
+			dot(g.x, g.z, 0.24, "#2a6a9a")
+			if inside(g.x, g.z) then
+				local u, v = mp(g.x, g.z)
+				add(("label[%.2f,%.2f;%s]"):format(u + 0.2, v, E(cfg.spoil and S("Weighbridge (haul spoil)") or S("Weighbridge"))))
+			end
+		end
+	end
 	-- 測量樁、雷射線
 	for k, st in pairs(list) do
 		local p = core.string_to_pos(k)
