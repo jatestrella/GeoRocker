@@ -36,6 +36,7 @@ local SPECS = {
 	"passline_spec.lua",
 	"faults_spec.lua",
 	"survey_spec.lua",
+	"tunnelsection_spec.lua",
 	"linkpath_spec.lua",
 }
 

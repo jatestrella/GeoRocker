@@ -11,6 +11,7 @@
 --   money 金額                              資金達到
 --   borehole 孔數                           鑽了幾孔岩心（野帳本裡的孔）
 --   item 物品名稱 [數量]                    背包裡有
+--   connect、advance、fault                  隧道：貫通（breakthrough.lua）、進洞幾 m、穿過斷層帶（tunnelgoals.lua）
 local S = rockmech.S
 local F = core.formspec_escape
 local storage = rockmech.collapse.storage

@@ -239,6 +239,7 @@ dofile(modpath .. "/mentor.lua")         -- 老礦工：單機經營模式一開
 dofile(modpath .. "/goals.lua")          -- 工程目標：地圖的 goals.txt 一步一步的目標，右上角顯示、背包「目標」頁
 dofile(modpath .. "/achievements.lua")   -- 成就（個人學習）：第一次做到就解鎖，跨地圖累積（主選單合併）
 dofile(modpath .. "/breakthrough.lua")   -- 隧道貫通：工程目標的條件 connect（兩根樁之間空氣連通、長度不超過門檻）
+dofile(modpath .. "/tunnelgoals.lua")    -- 隧道的工程目標條件 advance（進洞幾 m）、fault（穿過斷層帶），照設計線、設計斷面
 dofile(modpath .. "/mohr.lua")         -- Mohr 圓的畫圖
 dofile(modpath .. "/tablet.lua")       -- 數值分析平板：手上的螢幕畫指著那一格的 Mohr 圓
 dofile(modpath .. "/stressmeter.lua")   -- 量應力：平板千斤頂、孔內應力計
