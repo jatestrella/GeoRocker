@@ -2435,3 +2435,6 @@ Your inventory goes with you. Money is kept per map.=
 Go=
 Stay=
 Arrived at @1=
+Catalog=
+Catalog (+@1%)=
+Catalog@nOrder from every supplier, anywhere (+@1%)=

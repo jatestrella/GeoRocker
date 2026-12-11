@@ -550,6 +550,14 @@ local BOOTHS = {
 		color = "#a0d0ff", tint = "#204a80", sit = true},
 }
 local shop_kind = {}        -- 玩家名稱 → 正在看哪一攤（nil：全部）
+-- 型錄（單機）：拿著型錄打開的商店是「叫貨」，每樣加價 MARKUP（大東西照樣停交車區、給施工單）
+local shop_remote = {}      -- 玩家名稱 → 這次是不是用型錄叫貨
+local MARKUP = tonumber(core.settings:get("rockmech_catalog_markup") or "") or 0.2
+local function price_for(name, it)
+	local p = rockmech.shop_price(it)      -- 炸藥、鋼材跟著市場走（market.lua）
+	if shop_remote[name] and p > 0 then p = math.ceil(p * (1 + MARKUP)) end
+	return p
+end
 rockmech.shop_price = rockmech.shop_price or function(it) return it.price end    -- market.lua 會換掉
 -- 給 research.lua：其他 NPC（研究員）也登記到 BOOTHS，由 ensure_vendors 一起補人；帳篷的 z、攤主位置的 storage 鍵
 rockmech.career_npcs = BOOTHS
@@ -565,7 +573,7 @@ local CW, CH = 3.4, 3.9     -- 卡片格（含間隔）
 local function shop_list(kind)
 	local list = {}
 	for i, it in ipairs(cfg.shop) do
-		if (not kind or it.shop == kind) and not (it.sell_crusher and not cfg.sell_crusher) and not (it.needs_yard and not cfg.stockyard) and not (it.needs_gold and not (cfg.strata and (cfg.strata.body or cfg.strata.cu))) then
+		if (not kind or it.shop == kind) and not (it.sell_crusher and not cfg.sell_crusher) and not (it.needs_yard and not cfg.stockyard) and not (it.needs_gold and not (cfg.strata and (cfg.strata.body or cfg.strata.cu))) and not (it.needs_solo and not cfg.solo) then
 			list[#list + 1] = i
 		end
 	end
@@ -624,7 +632,7 @@ end
 local function shop_form(name, kind)
 	local E = core.formspec_escape
 	local booth = BOOTHS[kind]
-	local who = booth and booth.title or S("Supplier")
+	local who = shop_remote[name] and S("Catalog (+@1%)", ("%d"):format(MARKUP * 100 + 0.5)) or booth and booth.title or S("Supplier")
 	local team = rockmech.team_of(name)
 	local money = ("%.0f"):format(rockmech.money(name))
 	local head = rockmech.owner_funded and S("@1   Total spent @2", who, rockmech.funds_text(name))
@@ -665,7 +673,7 @@ local function shop_form(name, kind)
 		local it = cfg.shop[i]
 		local col, row = (n - 1) % COLS, math.floor((n - 1) / COLS)
 		local x, y = 0.5 + col * CW, y0 + row * CH
-		local p = rockmech.shop_price(it)      -- 炸藥、鋼材跟著市場走（market.lua）
+		local p = price_for(name, it)
 		local price = p == 0 and S("Free") or ("$%d"):format(p)
 		out[#out + 1] = ("box[%g,%g;%g,%g;#2a2e34]box[%g,%g;%g,%g;#1e2228]"):format(x - 0.1, y - 0.1, CW - 0.3, CH - 0.2, x, y, CW - 0.5, CH - 0.4)
 		out[#out + 1] = ("item_image[%g,%g;1.6,1.6;%s]"):format(x + (CW - 0.5 - 1.6) / 2, y + 0.15, it.item)
@@ -732,7 +740,7 @@ core.register_on_player_receive_fields(function(player, formname, fields)
 	end
 	for key in pairs(fields) do
 		local it = cfg.shop[tonumber(key:match("^buy_(%d+)$"))]
-		if it and (not kind or it.shop == kind) and not (it.sell_crusher and not cfg.sell_crusher) and not (it.needs_yard and not cfg.stockyard) then
+		if it and (not kind or it.shop == kind) and not (it.sell_crusher and not cfg.sell_crusher) and not (it.needs_yard and not cfg.stockyard) and not (it.needs_solo and not cfg.solo) then
 			-- 大東西不進背包（delivery.lua）：車停到營地的交車區，設施給施工單
 			local vkind = rockmech.vehicle_kind_of_item and rockmech.vehicle_kind_of_item(it.item)
 			local order = rockmech.order_of_item and rockmech.order_of_item(it.item)
@@ -741,7 +749,7 @@ core.register_on_player_receive_fields(function(player, formname, fields)
 			if operator then stack = rockmech.op_card(rockmech.account_of(name)) end
 			local inv = player:get_inventory()
 			local ok, msg = true, nil
-			local cost = rockmech.shop_price(it)
+			local cost = price_for(name, it)
 			if not rockmech.can_pay(name, cost) then
 				rockmech.notify(name, S("[Supplier] Not enough money: @1 costs $@2", S(it.label), ("%d"):format(cost)))
 				ok = false
@@ -806,14 +814,31 @@ core.register_on_player_receive_fields(function(player, formname, fields)
 	return true
 end)
 
-local function open_shop(clicker, kind)
+local function open_shop(clicker, kind, remote)
 	local name = clicker:get_player_name()
-	if shop_kind[name] ~= kind then shop_page[name] = 1 end     -- 換一攤從第一頁看
+	if shop_kind[name] ~= kind or shop_remote[name] ~= (remote or nil) then shop_page[name] = 1 end     -- 換一攤從第一頁看
 	shop_kind[name] = kind
+	shop_remote[name] = remote or nil
 	core.show_formspec(name, SHOP, shop_form(name, kind))
 end
 
 rockmech.career_open_shop = open_shop     -- 車輛商的銷售員（dealer_sales.lua）
+
+-- 型錄：左鍵、右鍵都打開全部攤位的商店（叫貨，加價）
+local function open_catalog(itemstack, user)
+	if user and user:is_player() then open_shop(user, nil, true) end
+	return itemstack
+end
+core.register_craftitem("rockmech:catalog", {
+	description = S("Catalog@nOrder from every supplier, anywhere (+@1%)", ("%d"):format(MARKUP * 100 + 0.5)),
+	short_description = S("Catalog"),
+	inventory_image = "[fill:16x16:#00000000^[fill:11x14:3,1:#b83a28^[fill:9x12:4,2:#f2ead6^[fill:7x1:5,4:#7a5a3a"
+		.. "^[fill:7x1:5,6:#7a5a3a^[fill:5x1:5,8:#7a5a3a^[fill:4x3:5,10:#3a64a8^[fill:1x14:3,1:#7a2418",
+	stack_max = 1,
+	on_use = open_catalog,
+	on_secondary_use = open_catalog,
+	on_place = open_catalog,
+})
 
 -- 舊版：一個人什麼都賣（舊世界的帳篷）
 core.register_entity(VENDOR, {
@@ -1825,6 +1850,7 @@ end
 
 -- 新手裝備：第一次進遊戲就發十字鎬、鏟子、手推車（每張地圖都發；背包放不下的掉在腳邊）
 local STARTER = {"rockmech:pick", "rockmech:shovel", "rockmech:cart_item"}
+if cfg.solo then STARTER[#STARTER + 1] = "rockmech:catalog" end           -- 型錄：哪裡都能叫貨（加價）
 if cfg.stockyard then STARTER[#STARTER + 1] = "rockmech:yard_sign" end      -- 堆置處告示牌（stockyard.lua）
 -- 真實地形的地圖：引擎的出生點是平坦地圖產生器的地面（surface_y，遠在山底下），一律放到營地
 if cfg.terrain and cfg.terrain.mode == "dem" then

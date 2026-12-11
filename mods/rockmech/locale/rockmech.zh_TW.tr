@@ -2737,3 +2737,6 @@ Your inventory goes with you. Money is kept per map.=背包一起過去。錢每
 Go=出發
 Stay=留下
 Arrived at @1=到了@1
+Catalog=型錄
+Catalog (+@1%)=型錄叫貨（加價 @1%）
+Catalog@nOrder from every supplier, anywhere (+@1%)=型錄@n在哪裡都能跟所有攤位叫貨，加價 @1%

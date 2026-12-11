@@ -194,6 +194,8 @@ config.ores = {
 config.shop = {
 	{key = "pick", shop = "tools", item = "rockmech:pick", label = TR("Pickaxe"), price = 0},
 	{key = "shovel", shop = "tools", item = "rockmech:shovel", label = TR("Shovel"), price = 100},
+	-- 型錄（單機）：拿著就能叫貨，每樣加價 rockmech_catalog_markup（career.lua）；開局就有一本，弄丟了工具室免費給
+	{key = "catalog", shop = "tools", item = "rockmech:catalog", label = TR("Catalog"), price = 0, needs_solo = true},
 	{key = "broadcast_radio", shop = "tools", item = "rockmech:broadcast_radio", label = TR("Broadcast radio"), price = 500},
 	{key = "cart", shop = "vehicle", item = "rockmech:cart_item", label = TR("Hand cart"), price = 500},
 	{key = "suv", shop = "vehicle", item = "rockmech:suv_item", label = TR("SUV"), price = 3000},
@@ -308,7 +310,7 @@ config.shop = {
 -- 爆破器材行的車輛在村莊改由車輛商賣（career.lua BLAST_VEHICLES），所以兩邊都列
 config.shop_tabs = {
 	tools = {
-		{TR("Hand tools"), {"pick", "shovel", "axe", "gas_detector", "work_light", "broadcast_radio", "camp_flag", "locker", "waste_bin", "yard_sign"}},
+		{TR("Hand tools"), {"pick", "shovel", "catalog", "axe", "gas_detector", "work_light", "broadcast_radio", "camp_flag", "locker", "waste_bin", "yard_sign"}},
 		{TR("Woodwork"), {"timber_post", "timber_plank", "timber_slab", "sawbench", "workbench"}},
 		{TR("Water lines"), {"water_pipe", "water_pump", "water_booster", "drain"}},
 		{TR("Diaphragm wall"), {"slurry", "bentonite", "slurry_tank", "slurry_pipe", "slurry_outlet", "tremie_frame", "rebar_cage", "guide_wall", "sheet_pile"}},
