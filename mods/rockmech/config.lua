@@ -194,7 +194,7 @@ config.ores = {
 config.shop = {
 	{key = "pick", shop = "tools", item = "rockmech:pick", label = TR("Pickaxe"), price = 0},
 	{key = "shovel", shop = "tools", item = "rockmech:shovel", label = TR("Shovel"), price = 100},
-	-- 型錄（單機）：拿著就能叫貨，每樣加價 rockmech_catalog_markup（career.lua）；開局就有一本，弄丟了工具室免費給
+	-- 型錄（單機）：拿著就能叫貨（車除外），每樣加價 rockmech_catalog_markup（career.lua）；開局就有一本，弄丟了工具室免費給
 	{key = "catalog", shop = "tools", item = "rockmech:catalog", label = TR("Catalog"), price = 0, needs_solo = true},
 	{key = "broadcast_radio", shop = "tools", item = "rockmech:broadcast_radio", label = TR("Broadcast radio"), price = 500},
 	{key = "cart", shop = "vehicle", item = "rockmech:cart_item", label = TR("Hand cart"), price = 500},

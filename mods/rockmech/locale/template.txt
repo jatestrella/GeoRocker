@@ -2437,4 +2437,4 @@ Stay=
 Arrived at @1=
 Catalog=
 Catalog (+@1%)=
-Catalog@nOrder from every supplier, anywhere (+@1%)=
+Catalog@nOrder from the suppliers anywhere except vehicles (+@1%)=

@@ -570,10 +570,12 @@ local shop_page = {}        -- 玩家名稱 → 正在看攤平後的第幾頁
 local COLS, ROWS = 4, 3
 local PER = COLS * ROWS
 local CW, CH = 3.4, 3.9     -- 卡片格（含間隔）
-local function shop_list(kind)
+-- remote：型錄叫貨，車不賣（車要到車輛商買、停交車區）
+local function is_vehicle(it) return rockmech.vehicle_kind_of_item and rockmech.vehicle_kind_of_item(it.item) and true or false end
+local function shop_list(kind, remote)
 	local list = {}
 	for i, it in ipairs(cfg.shop) do
-		if (not kind or it.shop == kind) and not (it.sell_crusher and not cfg.sell_crusher) and not (it.needs_yard and not cfg.stockyard) and not (it.needs_gold and not (cfg.strata and (cfg.strata.body or cfg.strata.cu))) and not (it.needs_solo and not cfg.solo) then
+		if (not kind or it.shop == kind) and not (remote and is_vehicle(it)) and not (it.sell_crusher and not cfg.sell_crusher) and not (it.needs_yard and not cfg.stockyard) and not (it.needs_gold and not (cfg.strata and (cfg.strata.body or cfg.strata.cu))) and not (it.needs_solo and not cfg.solo) then
 			list[#list + 1] = i
 		end
 	end
@@ -581,8 +583,8 @@ local function shop_list(kind)
 end
 -- 頁籤：{{label, items = {cfg.shop 的索引…}}…}。沒有 kind（舊版：一個人什麼都賣）就一攤一個頁籤
 local BOOTH_ORDER = {"vehicle", "blast", "tools", "civil", "geo", "geotech"}
-local function shop_tabs(kind)
-	local list = shop_list(kind)
+local function shop_tabs(kind, remote)
+	local list = shop_list(kind, remote)
 	if not kind then
 		local tabs, used = {}, {}
 		for _, k in ipairs(BOOTH_ORDER) do
@@ -639,7 +641,7 @@ local function shop_form(name, kind)
 		or team and S("@1   Team @2 funds $@3", who, team, money)
 		or (rockmech.has_account(name) or not cfg.teacher) and S("@1   Funds $@2", who, money)      -- 不是教學地圖：沒有「等老師分組」
 		or S("@1   You are not in a team yet; you will have funds once the teacher assigns you to a team", who)
-	local tabs = shop_tabs(kind)
+	local tabs = shop_tabs(kind, shop_remote[name])
 	local views = shop_views(tabs)
 	local pages = #views
 	local pg = math.max(1, math.min(pages, shop_page[name] or 1))
@@ -727,20 +729,21 @@ core.register_on_player_receive_fields(function(player, formname, fields)
 	for key in pairs(fields) do
 		local k = tonumber(key:match("^tab_(%d+)$"))
 		if k then
-			for vi, v in ipairs(shop_views(shop_tabs(kind))) do if v.tab == k then turn = vi; break end end
+			for vi, v in ipairs(shop_views(shop_tabs(kind, shop_remote[name]))) do if v.tab == k then turn = vi; break end end
 		end
 	end
 	local ev = fields.pg_scroll and core.explode_scrollbar_event(fields.pg_scroll)
 	if ev and ev.type == "CHG" and ev.value + 1 ~= pg then turn = ev.value + 1 end     -- 滾輪／拖捲軸
 	if turn then
-		local pages = #shop_views(shop_tabs(kind))
+		local pages = #shop_views(shop_tabs(kind, shop_remote[name]))
 		shop_page[name] = (turn - 1) % pages + 1
 		core.show_formspec(name, SHOP, shop_form(name, kind))
 		return true
 	end
 	for key in pairs(fields) do
 		local it = cfg.shop[tonumber(key:match("^buy_(%d+)$"))]
-		if it and (not kind or it.shop == kind) and not (it.sell_crusher and not cfg.sell_crusher) and not (it.needs_yard and not cfg.stockyard) and not (it.needs_solo and not cfg.solo) then
+		if it and (not kind or it.shop == kind) and not (it.sell_crusher and not cfg.sell_crusher) and not (it.needs_yard and not cfg.stockyard) and not (it.needs_solo and not cfg.solo)
+			and not (shop_remote[name] and is_vehicle(it)) then
 			-- 大東西不進背包（delivery.lua）：車停到營地的交車區，設施給施工單
 			local vkind = rockmech.vehicle_kind_of_item and rockmech.vehicle_kind_of_item(it.item)
 			local order = rockmech.order_of_item and rockmech.order_of_item(it.item)
@@ -824,13 +827,13 @@ end
 
 rockmech.career_open_shop = open_shop     -- 車輛商的銷售員（dealer_sales.lua）
 
--- 型錄：左鍵、右鍵都打開全部攤位的商店（叫貨，加價）
+-- 型錄：左鍵、右鍵都打開全部攤位的商店（叫貨，加價；車不賣）
 local function open_catalog(itemstack, user)
 	if user and user:is_player() then open_shop(user, nil, true) end
 	return itemstack
 end
 core.register_craftitem("rockmech:catalog", {
-	description = S("Catalog@nOrder from every supplier, anywhere (+@1%)", ("%d"):format(MARKUP * 100 + 0.5)),
+	description = S("Catalog@nOrder from the suppliers anywhere except vehicles (+@1%)", ("%d"):format(MARKUP * 100 + 0.5)),
 	short_description = S("Catalog"),
 	inventory_image = "[fill:16x16:#00000000^[fill:11x14:3,1:#b83a28^[fill:9x12:4,2:#f2ead6^[fill:7x1:5,4:#7a5a3a"
 		.. "^[fill:7x1:5,6:#7a5a3a^[fill:5x1:5,8:#7a5a3a^[fill:4x3:5,10:#3a64a8^[fill:1x14:3,1:#7a2418",
