@@ -438,7 +438,9 @@ local function flag_of(x0) return "opbench_site:" .. x0 end
 function rockmech.career_build_opbench(x0, acc)
 	storage:set_string(flag_of(x0), "1")
 	-- 村莊：人力派遣的地塊（長椅沿著正面一排）；舊營地：貨櫃辦公室南邊、面向北
-	local cx, cz, fy, face = rockmech.camp_frame("staffing", x0, x0 + (rockmech.career_office_dx or 27), BENCH_Z, nil, "north")
+	local cx, cz, fy, face
+	if cfg.field_base and rockmech.field_bench_frame then cx, cz, fy, face = rockmech.field_bench_frame() end      -- 野外基地：貨櫃辦公室裡
+	if not cx then cx, cz, fy, face = rockmech.camp_frame("staffing", x0, x0 + (rockmech.career_office_dx or 27), BENCH_Z, nil, "north") end
 	local y = fy or ground_y(cx, cz) or 0
 	local set, at = rockmech.career_placer(cx, cz, y, face)
 	local seats = {}

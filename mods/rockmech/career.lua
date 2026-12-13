@@ -552,7 +552,10 @@ local BOOTHS = {
 local shop_kind = {}        -- 玩家名稱 → 正在看哪一攤（nil：全部）
 -- 型錄（單機）：拿著型錄打開的商店是「叫貨」，每樣加價 MARKUP（大東西照樣停交車區、給施工單）
 local shop_remote = {}      -- 玩家名稱 → 這次是不是用型錄叫貨
-local MARKUP = tonumber(core.settings:get("rockmech_catalog_markup") or "") or 0.2
+local MARKUP = cfg.catalog_markup or 0.2      -- 地圖設定 rockmech_catalog_markup（%，config.lua）
+local function catalog_title()
+	return MARKUP > 0 and S("Catalog (+@1%)", ("%d"):format(MARKUP * 100 + 0.5)) or S("Catalog")
+end
 local function price_for(name, it)
 	local p = rockmech.shop_price(it)      -- 炸藥、鋼材跟著市場走（market.lua）
 	if shop_remote[name] and p > 0 then p = math.ceil(p * (1 + MARKUP)) end
@@ -570,8 +573,11 @@ local shop_page = {}        -- 玩家名稱 → 正在看攤平後的第幾頁
 local COLS, ROWS = 4, 3
 local PER = COLS * ROWS
 local CW, CH = 3.4, 3.9     -- 卡片格（含間隔）
--- remote：型錄叫貨，車不賣（車要到車輛商買、停交車區）
-local function is_vehicle(it) return rockmech.vehicle_kind_of_item and rockmech.vehicle_kind_of_item(it.item) and true or false end
+-- remote：型錄叫貨，車不賣（車要到車輛商買、停交車區）；野外基地沒有車輛商，型錄也賣車（一樣停交車區）
+local function is_vehicle(it)
+	if cfg.field_base then return false end
+	return rockmech.vehicle_kind_of_item and rockmech.vehicle_kind_of_item(it.item) and true or false
+end
 local function shop_list(kind, remote)
 	local list = {}
 	for i, it in ipairs(cfg.shop) do
@@ -634,7 +640,7 @@ end
 local function shop_form(name, kind)
 	local E = core.formspec_escape
 	local booth = BOOTHS[kind]
-	local who = shop_remote[name] and S("Catalog (+@1%)", ("%d"):format(MARKUP * 100 + 0.5)) or booth and booth.title or S("Supplier")
+	local who = shop_remote[name] and catalog_title() or booth and booth.title or S("Supplier")
 	local team = rockmech.team_of(name)
 	local money = ("%.0f"):format(rockmech.money(name))
 	local head = rockmech.owner_funded and S("@1   Total spent @2", who, rockmech.funds_text(name))
@@ -833,7 +839,8 @@ local function open_catalog(itemstack, user)
 	return itemstack
 end
 core.register_craftitem("rockmech:catalog", {
-	description = S("Catalog@nOrder from the suppliers anywhere except vehicles (+@1%)", ("%d"):format(MARKUP * 100 + 0.5)),
+	description = cfg.field_base and S("Catalog@nOrder from the suppliers anywhere (+@1%)", ("%d"):format(MARKUP * 100 + 0.5))
+		or S("Catalog@nOrder from the suppliers anywhere except vehicles (+@1%)", ("%d"):format(MARKUP * 100 + 0.5)),
 	short_description = S("Catalog"),
 	inventory_image = "[fill:16x16:#00000000^[fill:11x14:3,1:#b83a28^[fill:9x12:4,2:#f2ead6^[fill:7x1:5,4:#7a5a3a"
 		.. "^[fill:7x1:5,6:#7a5a3a^[fill:5x1:5,8:#7a5a3a^[fill:4x3:5,10:#3a64a8^[fill:1x14:3,1:#7a2418",
@@ -1455,7 +1462,102 @@ local function build_shop(kind, n, vendors, props, opts)
 	storage:set_string(VENDOR_SPOTS, core.serialize(list))
 	return set, at, hw, zf
 end
+-- 野外基地（cfg.field_base）：車輛商地塊後面的店面位置改成一間貨櫃辦公室（電腦、操作員長椅），前面照樣是交車區。
+-- 回傳 L（地塊）, zb（後牆）, zf（正面牆）, hw（半寬）
+local function field_office()
+	local L = rockmech.village_lot and rockmech.village_lot("vehicle_dealer")
+	if not (L and rockmech.village) then return end
+	local zb, zf = rockmech.village.dealer_store(L)
+	return L, zb, zf, math.min(6, math.floor(L.w / 2) - 1)
+end
+-- 操作員長椅（operator.lua）：辦公室裡靠後牆左邊，座位 dx −5 … −2（長椅的本地座標 k − 2 → 這裡 −3 + k − 2）
+function rockmech.field_bench_frame()
+	local L, zb = field_office()
+	if not L then return end
+	local _, at = rockmech.career_placer(L.x, L.z, L.y, L.rot)
+	local p = at(-3, 0, zb + 1)
+	return p.x, p.z, L.y, L.rot
+end
+local function build_field_office()
+	local L, zb, zf, hw = field_office()
+	if not L then return end
+	local set, at = rockmech.career_placer(L.x, L.z, L.y, L.rot)
+	for dx = -hw, hw do
+		for dz = zb, zf do
+			local ex, ez = dx == -hw or dx == hw, dz == zb or dz == zf
+			set(dx, 0, dz, "rockmech:office_floor")
+			for h = 1, 3 do
+				if ex and ez then set(dx, h, dz, "rockmech:office_post")
+				elseif ex or ez then set(dx, h, dz, h == 1 and "rockmech:office_wall_base" or "rockmech:office_wall")
+				else set(dx, h, dz, "air") end
+			end
+			set(dx, 4, dz, "rockmech:office_roof")
+			for h = 5, 7 do set(dx, h, dz, "air") end
+		end
+	end
+	set(0, 1, zf, "air"); set(0, 2, zf, "air")       -- 門口
+	for _, dx in ipairs({-4, -2, 2, 4}) do if math.abs(dx) < hw then set(dx, 2, zf, PANE, 0) end end
+	local zm = math.floor((zb + zf) / 2)
+	set(-hw, 2, zm, PANE, 1); set(hw, 2, zm, PANE, 1)
+	set(0, 3, zm, "rockmech:camp_lamp")
+	-- 電腦桌（右後方）、櫃子
+	set(2, 1, zb + 1, "rockmech:camp_table"); set(3, 1, zb + 1, "rockmech:camp_table")
+	set(3, 2, zb + 1, "rockmech:field_computer", 0)
+	set(3, 1, zb + 2, "rockmech:camp_chair", 2)
+	set(hw - 1, 1, zf - 1, "rockmech:camp_shelf")
+	if rockmech.news_board_put then rockmech.news_board_put(at(-hw, 2, zf + 1), at(-hw, 2, zf)) end      -- 告示板（礦價）
+end
+
+-- 辦公室電腦：型錄、線上課程、研發、分析師…（各檔案登記 rockmech.field_apps：{order, label, open(player)}）
+rockmech.field_apps = rockmech.field_apps or {}
+table.insert(rockmech.field_apps, {order = 1, label = S("Catalog"), open = function(p) open_shop(p, nil, true) end})
+local COMPUTER_FORM = "rockmech:field_computer"
+local function computer_form()
+	local E = core.formspec_escape
+	local apps = {}
+	for _, a in ipairs(rockmech.field_apps) do apps[#apps + 1] = a end
+	table.sort(apps, function(a, b) return a.order < b.order end)
+	local out = {("formspec_version[6]size[7,%g]"):format(1.6 + #apps * 1.0),
+		("label[0.5,0.6;%s]"):format(E(S("Site office computer")))}
+	for i, a in ipairs(apps) do
+		out[#out + 1] = ("button[0.5,%g;6,0.8;app_%d;%s]"):format(0.4 + i * 1.0, i, E(a.label))
+	end
+	return table.concat(out), apps
+end
+local computer_apps = {}
+core.register_on_player_receive_fields(function(player, formname, fields)
+	if formname ~= COMPUTER_FORM then return end
+	local apps = computer_apps[player:get_player_name()] or {}
+	for key in pairs(fields) do
+		local a = apps[tonumber(key:match("^app_(%d+)$"))]
+		if a then a.open(player); return true end
+	end
+	return true
+end)
+core.register_node("rockmech:field_computer", {
+	description = S("Site office computer"),
+	drawtype = "nodebox", paramtype = "light", paramtype2 = "facedir", sunlight_propagates = true,
+	is_ground_content = false, groups = {not_in_creative_inventory = 1},
+	-- 螢幕朝 +z（facedir 0 → 營地建築的正面）
+	tiles = {"[fill:16x16:#2a2c30", "[fill:16x16:#2a2c30", "[fill:16x16:#2a2c30", "[fill:16x16:#2a2c30",
+		"[fill:16x16:#2a2c30^[fill:12x8:2,2:#3a7ac0^[fill:8x1:3,4:#d8e8f8^[fill:6x1:3,6:#d8e8f8", "[fill:16x16:#3a3c40"},
+	node_box = {type = "fixed", fixed = {
+		{-0.4, -0.5, -0.1, 0.4, -0.45, 0.25},       -- 鍵盤
+		{-0.05, -0.5, -0.3, 0.05, -0.2, -0.2},      -- 支架
+		{-0.4, -0.25, -0.3, 0.4, 0.25, -0.22}}},    -- 螢幕
+	on_rightclick = function(pos, node, clicker, itemstack)
+		if clicker and clicker:is_player() then
+			local name = clicker:get_player_name()
+			local fs, apps = computer_form()
+			computer_apps[name] = apps
+			core.show_formspec(name, COMPUTER_FORM, fs)
+		end
+		return itemstack
+	end,
+})
+
 local function build_village_shops()
+	if cfg.field_base then build_field_office(); return end      -- 野外基地：只有貨櫃辦公室（交車區、收料處另外鋪）
 	-- 車輛商：小鎮的汽車展售店——後面是玻璃正面的店（課長坐在櫃台後），門口正對前面的交車區（camp.yard_rect）
 	local dl = rockmech.village_lot and rockmech.village_lot("vehicle_dealer")
 	if dl then
@@ -1576,6 +1678,13 @@ local function village_prepare(done, progress)
 		end
 		-- 有堆置處的地圖不蓋收煤站：小鎮不留那塊地
 		V.skip = cfg.camp_crusher == false and {crusher = true} or nil
+		-- 野外基地：只留車輛商的地塊（交車區＋貨櫃辦公室）、收料場、收煤站
+		if cfg.field_base then
+			V.skip = V.skip or {}
+			for _, s in ipairs(V.LOTS) do
+				if s.kind ~= "vehicle_dealer" and s.kind ~= "receiving" and s.kind ~= "crusher" then V.skip[s.kind] = true end
+			end
+		end
 		if vs then vx, vz = V.site(ground, 120, vs.x, vs.z, ok)             -- 地圖指定小鎮在哪一帶（穿山地圖：北邊的谷地）
 		else vx, vz = V.site(ground, cfg.map_edge and math.min(500, cfg.map_edge.foot - 100) or 500, nil, nil, ok) end
 		-- 單面山地形：主街沿地層走向（小鎮沿走向的谷地發展）；其他地形照起伏小的方向

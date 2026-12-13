@@ -461,12 +461,15 @@ core.register_entity(ENTITY, {
 	on_punch = function() return true end,
 })
 rockmech.career_npcs[WHO] = npc
+rockmech.field_apps = rockmech.field_apps or {}
+table.insert(rockmech.field_apps, {order = 5, label = npc.title, open = open})
 
 -- 站在研究帳篷後面中間（帳篷本地座標 dx 0、dz −2，面向北）：新蓋的帳篷一起放，舊的營地補上
 local RES_DX, RES_Z = 23, -28      -- 跟 research.lua 一樣
 local function flag_of(x0) return "analyst_site:" .. x0 end
 local function add_spot(x0, y)
 	storage:set_string(flag_of(x0), "1")
+	if cfg.field_base then return end      -- 野外基地：分析師在辦公室電腦上
 	local cx, cz, fy, face = rockmech.camp_frame("research", x0, x0 + RES_DX, RES_Z, y, "north")
 	y = fy or y
 	local _, at, yaw = rockmech.career_placer(cx, cz, y, face)

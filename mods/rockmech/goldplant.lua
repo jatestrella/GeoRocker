@@ -454,11 +454,15 @@ core.register_entity(ENTITY, {
 core.register_on_mods_loaded(function()
 	if not (has_gold and rockmech.career_npcs) then return end
 	rockmech.career_npcs[WHO] = npc
+	rockmech.field_apps = rockmech.field_apps or {}
+	table.insert(rockmech.field_apps, {order = 6, label = npc.title,
+		open = function(p) core.show_formspec(p:get_player_name(), FORM, dealer_form(p:get_player_name())) end})
 	-- 站在研究帳篷後面、經濟分析師旁邊（帳篷本地座標 dx 2、dz −2，面向北）；新蓋的帳篷一起放，舊的營地補上
 	local RES_DX, RES_Z = 23, -28      -- 跟 research.lua 一樣
 	local function flag_of(x0) return "dealer_site:" .. x0 end
 	local function add_spot(x0, y)
 		storage:set_string(flag_of(x0), "1")
+		if cfg.field_base then return end      -- 野外基地：貴金屬商在辦公室電腦上
 		local cx, cz, fy, face = rockmech.camp_frame("research", x0, x0 + RES_DX, RES_Z, y, "north")
 		y = fy or y
 		local _, at, yaw = rockmech.career_placer(cx, cz, y, face)

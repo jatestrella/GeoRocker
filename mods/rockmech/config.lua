@@ -1028,6 +1028,11 @@ function config.load(get, opts)
 	if cfg.stockyard_tmax < cfg.stockyard_tmin then cfg.stockyard_tmin, cfg.stockyard_tmax = cfg.stockyard_tmax, cfg.stockyard_tmin end
 	cfg.haul_fee = math.max(0, tonumber(get("rockmech_haul_fee") or "") or 300)
 	cfg.village = get("rockmech_village") == "true"
+	-- 基地類型 rockmech_base（只對村莊世界有效）：town 小鎮（預設，每種店家一間）；field 野外基地：只有交車區、收料處、
+	-- 一間貨櫃辦公室。買東西都用型錄（車也是，停交車區），教授、研發、分析師改成辦公室電腦上的線上服務（career.lua）
+	cfg.field_base = cfg.village and get("rockmech_base") == "field"
+	-- 型錄叫貨加價 rockmech_catalog_markup（%，預設 20；0 = 不加價）
+	cfg.catalog_markup = math.max(0, tonumber(get("rockmech_catalog_markup") or "") or 20) / 100
 	-- 礦體規模 rockmech_ore_scale（2 = 真實規模，0.5–3；新世界預設 1）：斑岩銅礦的半徑、富集帶、氧化帶、品位遞減深度、
 	-- 鐵帽山丘，煤層透鏡的大小都乘 ore_scale / 2。沒寫（舊世界）= 2（不縮）
 	local osc = tonumber(get("rockmech_ore_scale") or "")

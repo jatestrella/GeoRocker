@@ -23,6 +23,7 @@ end
 local store
 local function store_box()
 	if store then return store end
+	if rockmech.cfg.field_base then return end      -- 野外基地沒有展售店
 	local dl = rockmech.village_lot and rockmech.village_lot("vehicle_dealer")
 	if not (dl and rockmech.village and rockmech.village.dealer_store and rockmech.career_placer) then return end      -- 沒有小鎮（舊營地、教學地圖）
 	local zb, zf = rockmech.village.dealer_store(dl)

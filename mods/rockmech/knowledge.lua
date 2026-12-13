@@ -1045,12 +1045,17 @@ core.register_entity(PROF, {
 	on_punch = function() return true end,
 })
 if rockmech.career_npcs then rockmech.career_npcs.professor = {entity = PROF, sit = false} end
+-- 野外基地的辦公室電腦（career.lua）：線上課程 = 教授的考試
+rockmech.field_apps = rockmech.field_apps or {}
+table.insert(rockmech.field_apps, {order = 2, label = S("Online course"),
+	open = function(p) core.show_formspec(p:get_player_name(), PROF_FORM, prof_form(p:get_player_name())) end})
 
 -- 講堂：教授站在講桌後、背後一排黑板，前面兩排學生椅（面向教授）；面向北（營地中間的空地），跟研究帳篷排成一排
 local function prof_flag(x0) return "professor_site:" .. x0 end
 function rockmech.career_build_professor(x0)
 	if not rockmech.career_placer then return end
 	storage:set_string(prof_flag(x0), "2")       -- "1"：舊位置（OLD_PROF_DX）；"2"：現在的位置
+	if cfg.field_base then return end      -- 野外基地：沒有講堂，辦公室電腦上的線上課程（同一份考題）
 	local cx, cz, y, face = rockmech.camp_frame("lecture_hall", x0, x0 + PROF_DX, PROF_Z, nil, "north")
 	if not y then
 		for yy = 40, -30, -1 do

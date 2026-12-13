@@ -459,6 +459,10 @@ for who, npc in pairs(NPCS) do
 	-- 由 career.lua 的 ensure_vendors 補人（攤主位置清單裡 kind = who）
 	rockmech.career_npcs[who] = npc
 end
+-- 野外基地的辦公室電腦（career.lua）：研發、修理、雇地質學家一樣找這兩位，只是線上
+rockmech.field_apps = rockmech.field_apps or {}
+table.insert(rockmech.field_apps, {order = 3, label = S(NPCS.mechanic.title), open = function(p) open(p, "mechanic") end})
+table.insert(rockmech.field_apps, {order = 4, label = S(NPCS.geologist.title), open = function(p) open(p, "geologist") end})
 
 ---------------------------------------------------------------------------
 -- 研究帳篷：貨櫃辦公室南邊、跟它和破碎站排成一排，面向西（礦區那邊），7×7 的帳篷，白底藍條棚布
