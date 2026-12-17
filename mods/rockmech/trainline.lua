@@ -164,3 +164,10 @@ local line = T.line({
 	hour = function() return (core.get_timeofday() or 0.5) * 24 end,
 })
 rockmech.trainline_debug = {L = L, state = function() return line.state("") end, at = at, depart = function() line.depart("") end}
+-- 裝車點的位置（路標 signpost.lua）
+function rockmech.rail_load_pos()
+	local l = L()
+	if not l then return nil end
+	local x, z, y = at(l.s_load)
+	return {x = x, y = y, z = z}
+end
