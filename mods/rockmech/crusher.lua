@@ -370,6 +370,7 @@ local function crush(pos, dtime)
 	-- 剝採比（全組累計）：送來的料裡，礦石（照品位折算）和廢石各幾噸
 	local acc = rockmech.account_of and rockmech.account_of(owner) or owner
 	storage:set_float("strip_o:" .. acc, storage:get_float("strip_o:" .. acc) + ore_t)
+	if not dump and ore_t > 0 and rockmech.count_sold then rockmech.count_sold(acc, ore_t) end
 	storage:set_float("strip_w:" .. acc, storage:get_float("strip_w:" .. acc) + math.max(0, t - ore_t))
 	for key, v in pairs({batch_t = t, batch_q = ore_t, batch_g = gross, batch_f = fee, batch_m = income, batch_w = waste, batch_cu = cu,
 			batch_fe = xfe, batch_au = xau, batch_h = xh,

@@ -266,6 +266,7 @@ function T.line(def)
 		if #rows > 0 and acc then
 			rockmech.add_money(acc, net)
 			if rockmech.power_add then rockmech.power_add(coal_t, "train") end     -- 火車的煤進電廠存煤（powerplant.lua）
+			if rockmech.count_sold then rockmech.count_sold(acc, coal_t) end
 			rows[#rows + 1] = {S("Total"), t1(total_t), "", money_text(net), net >= 0 and 0x80ff80 or 0xff8080}
 			for _, m in ipairs(rockmech.account_members(acc)) do
 				core.sound_play("rockmech_coin", {to_player = m, gain = 0.8}, true)

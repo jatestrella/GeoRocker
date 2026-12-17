@@ -2450,3 +2450,5 @@ Rail loading point=
 @1 km=
 North weighbridge station=
 South weighbridge station=
+use: blast [count]=
+use: sold tons=

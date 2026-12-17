@@ -217,6 +217,7 @@ local function detonate(pos)
 	-- 爆破設計（研發）：裝藥那個人的組，破碎半徑加大
 	local by = meta:get_string("by")
 	local bm = (by ~= "" and rockmech.eff_blast_mult) and rockmech.eff_blast_mult(by) or 1
+	if kind ~= ANFO_HOLE and by ~= "" and rockmech.count_blast then rockmech.count_blast(by) end      -- 任務：第一次爆破（goals.lua）
 	if kind == ANFO_HOLE or kind == ANFO_PRIMED then
 		if kind == ANFO_HOLE then
 			-- 拒爆：ANFO 沒有起爆藥包炸不響，留在孔裡

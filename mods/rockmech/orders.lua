@@ -261,6 +261,7 @@ local function weigh(acc, e)
 	local pay_t = math.min(t, o.tons - o.done)
 	local pay = math.floor(pay_t * o.price + 0.5)
 	rockmech.add_money(acc, pay)
+	if rockmech.count_sold then rockmech.count_sold(acc, pay_t * g) end
 	for _, m in ipairs(members) do core.sound_play("rockmech_coin", {to_player = m, gain = 0.8}, true) end
 	o.done, o.paid, o.loads = o.done + pay_t, o.paid + pay, o.loads + 1
 	o.truck, o.next_t = nil, core.get_gametime() + SECS_NEXT

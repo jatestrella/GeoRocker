@@ -1434,6 +1434,15 @@ function config.load(get, opts)
 	if sc == nil then sc = cfg.teacher end
 	cfg.sell_crusher = sc
 	cfg.career_start = math.max(0, tonumber(get("rockmech_career_start")) or 23000)
+	-- 開局送的東西（新世界第一個進來的人；career.lua）：
+	--   rockmech_starter_vehicles = truck,excavator（車種，停在交車區）
+	--   rockmech_starter_items = 物品 數量,物品 數量…（放進背包）
+	cfg.starter_vehicles, cfg.starter_items = {}, {}
+	for k in (get("rockmech_starter_vehicles") or ""):gmatch("[^,%s]+") do cfg.starter_vehicles[#cfg.starter_vehicles + 1] = k end
+	for k in (get("rockmech_starter_items") or ""):gmatch("[^,]+") do
+		k = k:match("^%s*(.-)%s*$")
+		if k ~= "" then cfg.starter_items[#cfg.starter_items + 1] = k end
+	end
 	-- 業主出資（economy.lua）：rockmech_funding = owner（穿山隧道這種公共工程，經費由業主付）。錢永遠夠，
 	--   右上角顯示總花費（往上加），沒有起始資金、貸款，工程目標不發獎金、改記完成時的總花費
 	cfg.funding = get("rockmech_funding") == "owner" and "owner" or nil

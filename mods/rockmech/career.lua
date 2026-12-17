@@ -1778,6 +1778,16 @@ function rockmech.career_spawn(x0)
 	return {x = x0, y = (y or 10) + 1, z = 0}
 end
 
+-- 開局送的車（rockmech_starter_vehicles）：營地蓋好後停進交車區，只送給自己就是帳戶的人（單機）
+local function starter_vehicles(name, owner)
+	if owner ~= name or #(cfg.starter_vehicles or {}) == 0 or not rockmech.deliver_vehicle then return end
+	core.after(2, function()
+		for _, kind in ipairs(cfg.starter_vehicles) do
+			local ok, msg = rockmech.deliver_vehicle(name, kind)
+			core.log("action", ("[rockmech] 開局送車 %s：%s %s"):format(kind, tostring(ok), tostring(msg)))
+		end
+	end)
+end
 core.register_on_joinplayer(function(player)
 	local name = player:get_player_name()
 	show_carry(player, carried(player))
@@ -1804,6 +1814,7 @@ core.register_on_joinplayer(function(player)
 				text = S("Generating the map @1%", 0), number = 0xDDDDDD, z_index = 993})
 			huds[#huds + 1], huds[#huds + 2] = fill, label
 			rockmech.career_build_camp(owner, cfg.career_camp_dx, function(spawn)
+				starter_vehicles(name, owner)
 				local p = core.get_player_by_name(name)
 				if not p then return end
 				if spawn then p:set_pos(spawn) end
@@ -1817,7 +1828,7 @@ core.register_on_joinplayer(function(player)
 				end
 			end)
 		else
-			rockmech.career_build_camp(owner, cfg.career_camp_dx)
+			rockmech.career_build_camp(owner, cfg.career_camp_dx, function() starter_vehicles(name, owner) end)
 		end
 	elseif site == "1" then
 		-- 舊版的世界：帳篷搬走（NPC 在 on_activate 自己消失）
@@ -1964,6 +1975,7 @@ end
 local STARTER = {"rockmech:pick", "rockmech:shovel", "rockmech:cart_item"}
 if cfg.solo then STARTER[#STARTER + 1] = "rockmech:catalog" end           -- 型錄：哪裡都能叫貨（加價）
 if cfg.stockyard then STARTER[#STARTER + 1] = "rockmech:yard_sign" end      -- 堆置處告示牌（stockyard.lua）
+for _, it in ipairs(cfg.starter_items or {}) do STARTER[#STARTER + 1] = it end     -- 地圖設定 rockmech_starter_items
 -- 真實地形的地圖：引擎的出生點是平坦地圖產生器的地面（surface_y，遠在山底下），一律放到營地
 if cfg.terrain and cfg.terrain.mode == "dem" then
 	-- 先把營地那塊地圖產生好再放（還沒產生的話找不到地面，會放在半空中掉下來）

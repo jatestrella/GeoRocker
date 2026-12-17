@@ -2752,3 +2752,5 @@ Rail loading point=鐵路裝車點
 @1 km=@1 km
 North weighbridge station=北地磅站
 South weighbridge station=南地磅站
+use: blast [count]=用法：blast [次數]
+use: sold tons=用法：sold 噸數

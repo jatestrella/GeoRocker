@@ -310,6 +310,7 @@ local function settle(t)
 	local net = math.floor(gross - fee - trip_fee + 0.5)
 	if acc ~= "" then rockmech.add_money(acc, net) end
 	if rockmech.power_add then rockmech.power_add(t.tons * t.g, "road") end      -- 電廠存煤（powerplant.lua）
+	if acc ~= "" and rockmech.count_sold then rockmech.count_sold(acc, t.tons * t.g) end
 	local rows = {
 		{S("@1  grade @2", label_of(t), pct(t.g)), t1(t.tons), ("$%.0f × %.0f%%"):format(rockmech.ore_price(ore), rockmech.eff_ore_recovery(acc, ore) * 100),
 			money_text(math.floor(gross - fee + 0.5)), 0x80ff80},

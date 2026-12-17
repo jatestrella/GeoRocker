@@ -384,6 +384,7 @@ local function close_deal(acc, y, want)
 	if got <= 0 then return 0 end
 	local pay = math.floor(coal * y.ask + 0.5)
 	rockmech.add_money(acc, pay)
+	if rockmech.count_sold then rockmech.count_sold(acc, coal) end
 	y = yard_of(acc) or y
 	y.sales = y.sales or {}
 	table.insert(y.sales, 1, {t = core.get_gametime(), tons = got, coal = coal, pay = pay, ask = y.ask})

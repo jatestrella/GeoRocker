@@ -11,6 +11,9 @@
 --   money 金額                              資金達到
 --   borehole 孔數                           鑽了幾孔岩心（野帳本裡的孔）
 --   item 物品名稱 [數量]                    背包裡有
+--   blast [次數]                            起爆了幾次（鑽孔、貼面、ANFO；拒爆不算）
+--   yard                                    劃了堆置處
+--   sold 噸數                               累計賣出的純礦噸數（堆置處、地磅站、火車、收煤站、訂單都算）
 --   connect、advance、fault                  隧道：貫通（breakthrough.lua）、進洞幾 m、穿過斷層帶（tunnelgoals.lua）
 local S = rockmech.S
 local F = core.formspec_escape
@@ -269,6 +272,46 @@ G.register("borehole", {
 	check = function(player, acc, a)
 		local c = rockmech.boreholes and #rockmech.boreholes(acc) or 0
 		return c >= a.n, S("@1 / @2 holes", math.min(c, a.n), a.n)
+	end,
+})
+
+-- 計數（mod storage，每個帳戶一份）：爆破次數、賣出的純礦噸數
+local function acc_of(name) return rockmech.account_of and rockmech.account_of(name) or name end
+function rockmech.count_blast(name)
+	local k = "goal_blasts:" .. acc_of(name)
+	storage:set_int(k, storage:get_int(k) + 1)
+end
+function rockmech.count_sold(acc, t)
+	if not acc or acc == "" or not t or t <= 0 then return end
+	local k = "goal_sold:" .. acc
+	storage:set_float(k, storage:get_float(k) + t)
+end
+G.register("blast", {
+	parse = function(a)
+		local n = a == "" and 1 or num(a)
+		if not n then return nil, S("use: blast [count]") end
+		return {n = n}
+	end,
+	check = function(player, acc, a)
+		local c = storage:get_int("goal_blasts:" .. acc)
+		return c >= a.n, ("%d / %d"):format(math.min(c, a.n), a.n)
+	end,
+})
+G.register("yard", {
+	parse = function() return {} end,
+	check = function(player, acc)
+		return storage:get_string("yard:" .. acc) ~= "", ""
+	end,
+})
+G.register("sold", {
+	parse = function(a)
+		local n = num(a)
+		if not n then return nil, S("use: sold tons") end
+		return {n = n}
+	end,
+	check = function(player, acc, a)
+		local c = storage:get_float("goal_sold:" .. acc)
+		return c >= a.n, ("%.1f / %d t"):format(math.min(c, a.n), a.n)
 	end,
 })
 

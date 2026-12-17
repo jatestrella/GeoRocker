@@ -384,6 +384,16 @@ core.register_globalstep(function(dtime)
 					last[name] = {key = key, t = 0}
 					local rep = not rubble and rockmech.stress_report(pos)
 					local lines = rubble and rubble_lines(node, name, nil, pos) or fmt_report_lines(rep, name)
+					-- 什麼能力都沒有：指著礦（岩體或含礦的碎石）只寫礦名，品位要有能力才看得到
+					if #lines == 0 then
+						local ore
+						if rubble then ore = rockmech.ore_of_rubble[rockmech.rubble_base[node.name] or ""]
+						else
+							local lith = rockmech.lith_of_node[node.name]
+							ore = lith and lith.ore and cfg.ores[lith.ore]
+						end
+						if ore and ore.label then lines = {S(ore.label)} end
+					end
 					local text = #lines > 0 and table.concat(lines, "\n") or nil
 					if text then
 						hud_set(player, text)
