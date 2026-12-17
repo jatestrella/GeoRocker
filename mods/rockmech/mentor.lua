@@ -94,6 +94,11 @@ local function clear(pos)
 	local def = core.registered_nodes[core.get_node(pos).name]
 	return def and not def.walkable and (def.liquidtype or "none") == "none"
 end
+-- 棚子、屋頂、天花板：不能當站的地方
+local function roof(pos)
+	local n = core.get_node(pos).name
+	return (n:find("canvas", 1, true) or n:find("roof", 1, true) or n:find("^stairs:")) and true or false
+end
 -- pos 附近站得住的地方（腳下實心、上面兩格空）
 local function spot_near(pos, rmin, rmax)
 	local p0 = vector.round(pos)
@@ -101,9 +106,10 @@ local function spot_near(pos, rmin, rmax)
 		local a = math.random() * 2 * math.pi
 		local r = rmin + math.random() * (rmax - rmin)
 		local x, z = math.floor(p0.x + math.cos(a) * r + 0.5), math.floor(p0.z + math.sin(a) * r + 0.5)
-		for dy = 4, -6, -1 do
+		-- 先往下找、再往上（最多 4 格，爬得上去的小坎）：從上往下找會先找到棚子、屋頂（講堂的帆布棚上面站著一個人）
+		for _, dy in ipairs({1, 0, -1, -2, -3, -4, -5, -6, 2, 3, 4}) do
 			local f = {x = x, y = p0.y + dy - 1, z = z}
-			if walkable(f) and clear({x = x, y = f.y + 1, z = z}) and clear({x = x, y = f.y + 2, z = z}) then
+			if walkable(f) and not roof(f) and clear({x = x, y = f.y + 1, z = z}) and clear({x = x, y = f.y + 2, z = z}) then
 				return {x = x, y = f.y + 1, z = z}
 			end
 		end
