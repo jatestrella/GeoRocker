@@ -1022,7 +1022,7 @@ function config.load(get, opts)
 	cfg.stockyard = parse_bool(get("rockmech_stockyard")) == true
 	cfg.stockyard_ref = math.max(0.1, math.min(1.5, tonumber(get("rockmech_stockyard_ref") or "") or 0.8))
 	cfg.stockyard_elasticity = math.max(0, tonumber(get("rockmech_stockyard_elasticity") or "") or 6)
-	cfg.stockyard_interval = math.max(20, tonumber(get("rockmech_stockyard_interval") or "") or 240)
+	cfg.stockyard_interval = math.max(20, tonumber(get("rockmech_stockyard_interval") or "") or 90)
 	local tmin, tmax = (get("rockmech_stockyard_tons") or ""):match("^%s*([%d%.]+)%s*,%s*([%d%.]+)%s*$")
 	cfg.stockyard_tmin, cfg.stockyard_tmax = tonumber(tmin) or 5, tonumber(tmax) or 40
 	if cfg.stockyard_tmax < cfg.stockyard_tmin then cfg.stockyard_tmin, cfg.stockyard_tmax = cfg.stockyard_tmax, cfg.stockyard_tmin end

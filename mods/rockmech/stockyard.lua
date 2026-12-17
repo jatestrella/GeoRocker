@@ -8,7 +8,7 @@
 --   售價：玩家自己訂（每噸純煤）。買家的行情價 = 市價 × rockmech_stockyard_ref（預設 0.8，小盤商要自己載、要賺價差）；
 --     售價不超過行情一定買，超過越多越不想買：機率 = exp(−彈性 ×（售價 ÷ 行情 − 1）)（rockmech_stockyard_elasticity）。
 --     礦堆平均品位低於 LOW_G（煤 40%；金屬礦看含金屬量 LOW_METAL）再打折（石頭太多）。
---   買家：平均每 rockmech_stockyard_interval 秒（遊戲時間）一位（指數分布），每位要 rockmech_stockyard_tons（最少,最多）噸，
+--   買家：堆置處有礦時平均每 rockmech_stockyard_interval 秒（預設 90）一位（指數分布；沒礦時間隔 4 倍），每位要 rockmech_stockyard_tons（最少,最多）噸，
 --     只挖含煤的碎石（純廢石留著）。付款 = 挖走的純煤噸數 × 售價。晚上（20:00–07:00）不來。
 --   附近沒人時照樣成交（不放畫面，直接挖、付錢、通知）。
 
@@ -553,20 +553,35 @@ local function step_visit(acc, v, dt)
 end
 
 -- 每秒：排下一位買家；每 0.1 秒：畫面
-local function next_gap() return -math.log(1 - math.random()) * cfg.stockyard_interval end
-local tick = 0
+-- 堆置處有礦：平均每 rockmech_stockyard_interval 秒一位；沒礦：間隔 EMPTY_MULT 倍（偶爾來看一看就走）。
+-- 排的時候看一次有沒有礦（y.empty）；沒礦的堆置處每 EMPTY_CHECK 秒再看一次，堆了礦就馬上改排有礦的間隔
+local EMPTY_MULT, EMPTY_CHECK = 4, 10
+local function has_ore(y)
+	local _, _, coal = stats(y)
+	return coal >= (ore_of(y).metal and MIN_METAL or MIN_COAL)
+end
+local function schedule(acc, y, now)
+	y.empty = not has_ore(y)
+	y.next_t = now + -math.log(1 - math.random()) * cfg.stockyard_interval * (y.empty and EMPTY_MULT or 1)
+	set_yard(acc, y)
+end
+local tick, echeck = 0, 0
 core.register_globalstep(function(dtime)
 	tick = tick + dtime
 	if tick < 1 then return end
+	echeck = echeck + tick
 	tick = 0
+	local recheck = echeck >= EMPTY_CHECK
+	if recheck then echeck = 0 end
 	local now = core.get_gametime()
 	for acc, y in pairs(all_yards()) do
 		if not visits[acc] then
-			if not y.next_t then y.next_t = now + next_gap(); set_yard(acc, y)
+			if not y.next_t then schedule(acc, y, now)
 			elseif now >= y.next_t then
-				y.next_t = now + next_gap()
-				set_yard(acc, y)
+				schedule(acc, y, now)
 				if daytime() and not y.closed then start_visit(acc, y) end   -- 關閉了就不來；沒煤也會來（看一看就走）
+			elseif recheck and y.empty and has_ore(y) then
+				schedule(acc, y, now)       -- 剛堆了礦：改排有礦的間隔
 			end
 		end
 	end
