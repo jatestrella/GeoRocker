@@ -163,6 +163,7 @@ V.damage_smoke = damage_smoke
 -- eye_up／eye_fwd／eye_side：相機在車身中心上方、沿視線往前、往右（負 = 左）的距離（m）；mirror：右後照鏡位置（車身座標，左鏡 x 取負）；
 -- rearcam：倒車攝影機位置；tilt：外觀隨地形傾斜時量地面的位置（前、後端的 z，左右兩側的 z 與 ±x）；
 -- rear：車身伸出碰撞箱後方到 z = −rear（選取框跟著加長；tail_lat／tail_dy 是倒車、轉彎檢查點，見 V.tail_guard）；top：碰撞箱上緣（預設 half，車身不是立方體時用）；
+-- turn_radius：方向盤式轉向的最小轉彎半徑（m，停著不能轉；沒設就是原地也能轉）；
 -- overhangs：伸出碰撞箱那段擋人的範圍（見 V.overhang_push）；overhangs_now(self)：會動的擋人範圍（挖土機鏟斗）；max_grade：最大爬坡角（rad；行進方向整台車長的平均坡度）；
 -- top_speed／accel：直線前進時從 speed 加速到 top_speed（m/s、m/s²）；tire（輪胎直徑，爬台階的上限，見 V.max_step）；stepheight（沒有 tire 的車，預設 1.1）；look_limit：第一人稱視線離車頭最多幾度（rad，省略 → 不限）；inv_image、item_desc：物品。
 -- 各車的行為（都可省略）：parts（零件清單）、on_spawn(self)（零件生成後）、on_load(self, data)／on_save(self, data)、
@@ -369,14 +370,58 @@ core.register_entity(PART, {
 		if not self.object:get_attach() then self.object:remove() end
 	end,
 })
-local function remove_parts(self)
-	for _, c in ipairs(self.object:get_children()) do
-		local e = c:get_luaentity()
-		if e and e.name == PART then c:remove() end
+-- 鉸接的一截（拖車平板）：看不見的掛點，零件掛在它上面、它再掛在車身上，轉動它整截跟著轉。
+-- 選取框由各車設定（rotate = true 會跟著掛載旋轉）；點它（右鍵、左鍵）等於點車身
+local SECTION = "rockmech:vehicle_section"
+V.SECTION = SECTION
+local function root_vehicle(o)
+	for _ = 1, 4 do
+		o = o and o:get_attach()
+		local e = o and o:get_luaentity()
+		if e and e.vkind then return e end
 	end
+end
+core.register_entity(SECTION, {
+	initial_properties = {
+		physical = false, collide_with_objects = false, pointable = true, static_save = false,
+		visual = "cube", visual_size = {x = 1, y = 1, z = 1},
+		textures = {CLEAR, CLEAR, CLEAR, CLEAR, CLEAR, CLEAR}, use_texture_alpha = true, backface_culling = true,
+		selectionbox = {0, 0, 0, 0, 0, 0},
+	},
+	on_activate = function(self) self.object:set_armor_groups({immortal = 1}) end,
+	on_blast = function() return false, false, {} end,
+	on_rightclick = function(self, clicker)
+		local e = root_vehicle(self.object)
+		if e and e.on_rightclick then e.on_rightclick(e, clicker) end
+	end,
+	on_punch = function(self, puncher)
+		local e = root_vehicle(self.object)
+		if e and e.on_punch then e.on_punch(e, puncher) end
+		return true
+	end,
+	on_step = function(self, dtime)
+		self.t_check = (self.t_check or 0) + dtime
+		if self.t_check < 0.5 then return end
+		self.t_check = 0
+		if not self.object:get_attach() then self.object:remove() end
+	end,
+})
+-- 掛在 obj 上的零件與鉸接段（連同鉸接段上的零件）都拿掉；載著的車不動
+local function remove_tree(obj)
+	for _, c in ipairs(obj:get_children()) do
+		local e = c:get_luaentity()
+		if e and (e.name == PART or e.name == SECTION) then
+			remove_tree(c)
+			c:remove()
+		end
+	end
+end
+V.remove_tree = remove_tree
+local function remove_parts(self)
+	remove_tree(self.object)
 	-- 已經被拆下來（不在 children 裡）的也一起清掉
 	for _, o in ipairs(self.part_list or {}) do
-		if o:get_pos() then o:remove() end
+		if o:get_pos() then remove_tree(o); o:remove() end
 	end
 	self.part_list = nil
 end
@@ -424,6 +469,16 @@ local function track_update(self, dtime)
 	end
 end
 V.track_update = track_update
+
+-- 一個零件掛到 parent（車身或鉸接段）上：pt = {pos（m，parent 座標）, size, tex, rot（可選）, alpha（可選）}
+function V.spawn_part(parent, pt)
+	local o = core.add_entity(parent:get_pos(), PART)
+	if not o then return end
+	o:set_properties({visual_size = pt.size, textures = pt.tex})
+	if pt.alpha then o:set_properties({use_texture_alpha = true, backface_culling = false}) end
+	o:set_attach(parent, "", {x = pt.pos.x * 10, y = pt.pos.y * 10, z = pt.pos.z * 10}, pt.rot or {x = 0, y = 0, z = 0})
+	return o
+end
 
 -- parts：{id（可選，存到 self.parts[id]）, pos（m）, size, tex, rot（可選）}
 local function spawn_parts(self, parts)
@@ -1996,11 +2051,17 @@ function V.register(kind, def)
 				turn = math.max(-1, math.min(1, rel / step))
 				if math.abs(rel) < 0.02 then turn = 0 end
 			end
-			if turn ~= 0 and def.can_turn and not def.can_turn(self, pos, yaw, yaw + turn * TURN_RATE * dtime) then
+			-- def.turn_radius（m）：方向盤式轉向（拖車的牽引車），轉向速率最多 車速 ÷ 最小轉彎半徑，停著不能轉
+			local rate = TURN_RATE
+			if def.turn_radius and turn ~= 0 then
+				rate = math.min(TURN_RATE, math.sqrt(vel.x * vel.x + vel.z * vel.z) / def.turn_radius)
+				if rate < 1e-3 then turn = 0 end
+			end
+			if turn ~= 0 and def.can_turn and not def.can_turn(self, pos, yaw, yaw + turn * rate * dtime) then
 				turn = 0
 			end
 			if turn ~= 0 then
-				local dyaw = turn * TURN_RATE * dtime
+				local dyaw = turn * rate * dtime
 				yaw = yaw + dyaw
 				obj:set_yaw(yaw)
 			end

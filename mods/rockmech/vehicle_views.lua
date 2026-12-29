@@ -4,7 +4,7 @@
 local V = rockmech.vehicles
 local S = rockmech.S
 local TYPES, NLEV = V.TYPES, V.NLEV
-local h2v, CLEAR, PART = V.h2v, V.CLEAR, V.PART
+local h2v, CLEAR, PART, SECTION = V.h2v, V.CLEAR, V.PART, V.SECTION
 
 -- 外觀與名牌（各車的 refresh）
 function V.refresh(self)
@@ -121,7 +121,7 @@ local function views_of(kind)
 	local v = {mirror_view(-1, def.mirror), mirror_view(1, def.mirror)}
 	if def.rearcam then
 		v[3] = {o = def.rearcam, dir = 0, down = math.rad(24), hfov = math.rad(80), vfov = math.rad(42),
-			w = 40, h = 22, hud = REARCAM_HUD}
+			w = 40, h = 22, hud = REARCAM_HUD, rear = true}
 	elseif def.cam then
 		-- 作業攝影機（例如露天鑽機看桅桿腳）：對準 def.cam.target、不鏡像（flip = false → 和倒車攝影機一樣鏡像）、
 		-- 在 def.cam.mark 畫紅色十字、def.cam.holes 公尺內的孔畫色點
@@ -194,27 +194,36 @@ local function attach_rot(v, rx, ry)
 end
 local AXES = {{x = 1, y = 0, z = 0}, {x = 0, y = 1, z = 0}, {x = 0, y = 0, z = 1}}
 -- 一台車（本體看得見時）與它的零件 → 世界座標的有向箱子 {c 中心, ax 三軸, h 半邊長, tex 六面貼圖}。
--- 只用車子的 yaw（地形傾斜不算）。實體 yaw 對應 h2v(·, −yaw)
+-- 只用車子的 yaw（地形傾斜不算）。實體 yaw 對應 h2v(·, −yaw)。
+-- 鉸接段（拖車平板）上的零件也算：掛載的位移、旋轉一層一層疊上去
 local function vehicle_boxes(o, boxes)
 	local p, yaw = o:get_pos(), o:get_yaw()
-	local function add(off, rx, ry, size, textures)
+	local function add(off, rot, size, textures)
 		local ax = {}
-		for i, e in ipairs(AXES) do ax[i] = h2v(attach_rot(e, rx, ry), -yaw) end
+		for i, e in ipairs(AXES) do ax[i] = h2v(rot(e), -yaw) end
 		boxes[#boxes + 1] = {c = vector.add(p, h2v(off, -yaw)), ax = ax,
 			h = {size.x / 2, size.y / 2, size.z / 2}, tex = textures}
 	end
 	local pr = o:get_properties()
-	if pr.textures[1] ~= CLEAR then add({x = 0, y = 0, z = 0}, 0, 0, pr.visual_size, pr.textures) end
-	for _, ch in ipairs(o:get_children()) do
-		local e = ch:get_luaentity()
-		if e and e.name == PART then
-			local cp = ch:get_properties()
-			if cp.is_visible ~= false then
+	if pr.textures[1] ~= CLEAR then add({x = 0, y = 0, z = 0}, function(v) return v end, pr.visual_size, pr.textures) end
+	-- base：obj 原點在車身座標的位置；rot：obj 座標的向量 → 車身座標
+	local function walk(obj, base, rot, depth)
+		for _, ch in ipairs(obj:get_children()) do
+			local e = ch:get_luaentity()
+			if e and (e.name == PART or e.name == SECTION) then
 				local _, _, ap, ar = ch:get_attach()
-				add(vector.multiply(ap, 0.1), ar.x, ar.y, cp.visual_size, cp.textures)
+				local off = vector.add(base, rot(vector.multiply(ap, 0.1)))
+				local function crot(v) return rot(attach_rot(v, ar.x, ar.y)) end
+				if e.name == PART then
+					local cp = ch:get_properties()
+					if cp.is_visible ~= false then add(off, crot, cp.visual_size, cp.textures) end
+				elseif depth < 3 then
+					walk(ch, off, crot, depth + 1)
+				end
 			end
 		end
 	end
+	walk(o, {x = 0, y = 0, z = 0}, function(v) return v end, 0)
 end
 local PLAYER_TEX = {}
 for i = 1, 6 do PLAYER_TEX[i] = "[fill:4x8:#3a5a9a^[fill:4x2:0,0:#c8a080^[fill:4x3:0,5:#30304a" end
@@ -270,8 +279,11 @@ local function render_view(self, view)
 		l = h2v(l, psi)
 		return {x = l.x * cy - l.z * sy, y = l.y, z = l.x * sy + l.z * cy}
 	end
-	local eye = vector.add(p, world(view.o))
-	local vdir, vdown = view.dir, view.down
+	local vo, vdir, vdown = view.o, view.dir, view.down
+	-- 倒車攝影機裝在會轉的那一截上（拖車平板）：各車自己給位置與朝向
+	local def = TYPES[self.vkind]
+	if view.rear and def.rearcam_now then vo, vdir = def.rearcam_now(self) end
+	local eye = vector.add(p, world(vo))
 	if view.target then
 		local dx, dy, dz = view.target.x - view.o.x, view.target.y - view.o.y, view.target.z - view.o.z
 		vdir = V.atan2(dx, -dz)
