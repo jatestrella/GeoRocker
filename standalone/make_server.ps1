@@ -34,6 +34,9 @@ Say "Copying engine (bin, builtin, minetest.conf)"
 robocopy (Join-Path $luanti "bin") (Join-Path $Out "bin") /E /NFL /NDL /NJH /NJS /NP | Out-Null
 robocopy (Join-Path $luanti "builtin") (Join-Path $Out "builtin") /E /NFL /NDL /NJH /NJS /NP | Out-Null
 Copy-Item (Join-Path $luanti "minetest.conf") $Out
+# Class server: keep the engine step (the game minetest.conf sets 0.03 for single player; 37 players need the lighter load)
+$srvConf = Join-Path $Out "minetest.conf"
+if (-not (Select-String -Path $srvConf -Pattern "^\s*dedicated_server_step" -Quiet)) { Add-Content -Path $srvConf -Value "dedicated_server_step = 0.09" }
 Remove-Item (Join-Path $Out "bin\debug.txt*") -ErrorAction SilentlyContinue
 
 Say "Copying server scripts"
