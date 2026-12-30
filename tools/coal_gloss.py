@@ -1,53 +1,32 @@
-# 煤的光澤貼圖（mods/rockmech/nodes.lua 疊在煤方塊上的 overlay，依世界座標對齊、一張蓋 4×4 格）
-#   rockmech_coal_gloss_side.png：側面，順著層面的鏡煤條帶（淡、斷續、左右接得起來）＋零星亮點
-#   rockmech_coal_gloss_top.png ：頂面和底面（層面），只有亮點
+# 煤的光澤貼圖 rockmech_coal_gloss.png（mods/rockmech/nodes.lua 疊在煤方塊上的 overlay，依世界座標對齊、一張 128×128 蓋 8×8 格，
+# 看不出一格一格重複）：零星的亮點，平均每格約 1 個，少數是小十字的閃光，讓人一眼看出煤是特別的。
+# 不透明方塊的 overlay 是用透明度門檻畫的（不到一半就丟掉），所以點一律不透明，亮度直接是顏色。
 # 用法：python tools/coal_gloss.py mods/rockmech/textures
 import os, random, sys
 from PIL import Image
 
-N = 64
-COL = (205, 212, 228)
-
-def glints(m, rnd, count):
-    for _ in range(count):
-        x, y = rnd.randrange(N), rnd.randrange(N)
-        a = rnd.uniform(0.7, 1.0)
-        m[y][x] = max(m[y][x], a)
-        m[y][(x + 1) % N] = max(m[y][(x + 1) % N], a * 0.3)
-        m[(y + 1) % N][x] = max(m[(y + 1) % N][x], a * 0.3)
-
-def bands(m, rnd):
-    y = rnd.randrange(3)
-    while y < N:
-        a = rnd.uniform(0.25, 0.45)
-        x = 0
-        while x < N:                          # 一段亮、一段斷開
-            run = rnd.randint(4, 14)
-            for i in range(run):
-                xx = (x + i) % N
-                m[y][xx] = max(m[y][xx], a * rnd.uniform(0.75, 1.0))
-            x += run + rnd.randint(1, 4)
-        y += rnd.randint(5, 10)
-
-# 不透明方塊的 overlay 是用透明度門檻畫的（不到一半就丟掉、超過就整個不透明），半透明畫不出來，
-# 所以像素一律不透明，深淺直接算進顏色：從高品位煤的底色 BG 往 COL 混 v
+N = 128
+COUNT = 64                 # 128×128 = 64 格
+SPARKLE = 0.3              # 小十字的比例
+COL = (250, 252, 255)
 BG = (26, 26, 30)
 
-def save(m, path):
-    im = Image.new("RGBA", (N, N), (0, 0, 0, 0))
-    px = im.load()
-    for y in range(N):
-        for x in range(N):
-            v = min(1.0, m[y][x])
-            if v > 0.05:
-                px[x, y] = tuple(round(BG[i] + (COL[i] - BG[i]) * v) for i in range(3)) + (255,)
-    im.save(path)
+def put(px, x, y, v):
+    px[x % N, y % N] = tuple(round(BG[i] + (COL[i] - BG[i]) * v) for i in range(3)) + (255,)
 
-out = sys.argv[1] if len(sys.argv) > 1 else "."
-side = [[0.0] * N for _ in range(N)]
-bands(side, random.Random(11))
-glints(side, random.Random(12), 48)
-save(side, os.path.join(out, "rockmech_coal_gloss_side.png"))
-top = [[0.0] * N for _ in range(N)]
-glints(top, random.Random(13), 80)
-save(top, os.path.join(out, "rockmech_coal_gloss_top.png"))
+rnd = random.Random(2026)
+im = Image.new("RGBA", (N, N), (0, 0, 0, 0))
+px = im.load()
+used = set()
+n = 0
+while n < COUNT:
+    x, y = rnd.randrange(N), rnd.randrange(N)
+    if any(((x + dx) % N, (y + dy) % N) in used for dx in range(-3, 4) for dy in range(-3, 4)):
+        continue                                   # 點跟點之間留空
+    used.add((x, y))
+    put(px, x, y, 1.0)
+    if rnd.random() < SPARKLE:
+        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            put(px, x + dx, y + dy, 0.55)
+    n += 1
+im.save(os.path.join(sys.argv[1] if len(sys.argv) > 1 else ".", "rockmech_coal_gloss.png"))

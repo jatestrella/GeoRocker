@@ -251,14 +251,13 @@ if jt.style == "plane" then      -- 只有 plane 樣式才註冊（DFN 地圖是
 	end
 end
 
--- 煤的光澤（鏡煤條帶＋亮點）：疊一層不吃品位調色盤的貼圖（tile 的 color 蓋過調色盤），依世界座標對齊、一張蓋 4×4 格
--- （不會一格一格重複）。側面有順著層面的條帶和亮點，頂面、底面（層面）只有亮點。貼圖由 tools/coal_gloss.py 產生
+-- 煤的光澤：零星的亮點（少數是小十字的閃光），讓人一眼看出煤是特別的。疊一層不吃品位調色盤的貼圖（tile 的 color 蓋過調色盤），
+-- 依世界座標對齊、一張蓋 8×8 格（看不出一格一格重複）。貼圖由 tools/coal_gloss.py 產生
 do
-	local SIDE = {name = "rockmech_coal_gloss_side.png", color = "white", align_style = "world", scale = 4}
-	local TOP = {name = "rockmech_coal_gloss_top.png", color = "white", align_style = "world", scale = 4}
+	local G = {name = "rockmech_coal_gloss.png", color = "white", align_style = "world", scale = 8}
 	for _, name in ipairs(rockmech.lith_nodes) do
 		local l = rockmech.lith_of_node[name]
-		if l and l.name == "coal" then core.override_item(name, {overlay_tiles = {TOP, TOP, SIDE, SIDE, SIDE, SIDE}}) end
+		if l and l.name == "coal" then core.override_item(name, {overlay_tiles = {G, G, G, G, G, G}}) end
 	end
 end
 
