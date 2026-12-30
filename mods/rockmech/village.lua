@@ -439,9 +439,13 @@ function V.build_ground(plan, done, progress)
 		end
 		-- 村莊範圍（道路、地塊外推 8 m）的地表：裸露的岩石表面一層換成表土（郊外照舊有露頭）
 		local bonded = {}
+		local liths = rockmech.cfg.lithologies or {}
 		for name in pairs(core.registered_nodes) do
-			if rockmech.lith_of_node and rockmech.lith_of_node[name] then bonded[core.get_content_id(name)] = true end
+			local lith = rockmech.lith_of_node and rockmech.lith_of_node[name]
+			if lith and not (liths[lith] and (liths[lith].ore or liths[lith].bare)) then bonded[core.get_content_id(name)] = true end    -- 礦石露頭照舊露著
 		end
+		local S = rockmech.cfg.strata
+		local function bare(x, z) return S and S.pods and rockmech.stress.pod_bare(S, x, z) end     -- 煤透鏡的露頭那一片是裸地（stress.pod_bare）
 		local wide = {}
 		for k in pairs(cells) do
 			local x, z = k:match("^(%-?%d+),(%-?%d+)$")
@@ -459,7 +463,7 @@ function V.build_ground(plan, done, progress)
 				local t = top_at(x, z)
 				if t then
 					local i = area:index(x, t, z)
-					if bonded[data[i]] then data[i] = c_soil end
+					if bonded[data[i]] and not bare(x, z) then data[i] = c_soil end
 				end
 			end
 		end

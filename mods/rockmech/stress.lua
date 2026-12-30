@@ -511,6 +511,16 @@ function stress.pod_frac(S, x, z, d)
 		end
 	end
 end
+-- 煤透鏡上傾那邊（露頭那一側，到中心往下傾 0.4 倍半長）外加 POD_BARE m：不鋪表土、不長草，一片裸地，遠遠就看得到黑色的煤露頭
+local POD_BARE = 2
+function stress.pod_bare(S, x, z)
+	for _, p in ipairs(S.pods) do
+		local a = (x * S.sin_dd + z * S.cos_dd - (p.x * S.sin_dd + p.z * S.cos_dd)) / (p.hl + POD_BARE)
+		local b = (x * S.cos_dd - z * S.sin_dd - (p.x * S.cos_dd - p.z * S.sin_dd)) / (p.hw + POD_BARE)
+		if a < 0.4 and a * a + b * b < 1 then return true end
+	end
+	return false
+end
 -- 柱狀圖第幾層（d：離頂面的真厚度；col：strata_column 的結果）
 bed_at = function(S, d, col)
 	local prev = 0
@@ -1260,6 +1270,7 @@ function stress.natural_soil(cfg, x, z, rise, rise_at, ore_top)
 		ore_top, rise = false, math.max(rise, SOILC.min_rise)
 	end
 	if ore_top or rise < 0 then return 0 end
+	if cfg.strata and cfg.strata.pods and stress.pod_bare(cfg.strata, x, z) then return 0 end      -- 煤透鏡的露頭：裸地
 	if cfg.water_bodies and stress.water_level(cfg, x, z) then return 0 end      -- 河床、池底：裸岩（土會把水吸走）
 	local NL = 8
 	local function noise_t(lo, hi) return math.floor(NL * (lo + (hi - lo) * fbm(x / 14, z / 14, 41)) + 0.5) end
