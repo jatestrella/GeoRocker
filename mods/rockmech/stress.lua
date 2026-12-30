@@ -329,7 +329,7 @@ stress.block_index = function(S, x, z)
 	local Bk = S.blocks
 	return Bk and block_index(Bk, x * Bk.nx + z * Bk.nz) or 0
 end
-local strata_column_raw
+local strata_column_raw, bed_at
 -- 第 k 塊的柱狀圖：第 (k mod 種類數) + 1 種，傾角 ±5°、傾向 ±10°、厚度 ×0.85–1.15，各自錯動：主礦層頂在塊裡
 -- 離斷層 dist m 的地方露頭（沿走向隨機 ±200 m）。第 0 塊就是原本那一套（營地的露頭照地圖產生器算的）
 function stress.block_strata(S, k, t)
@@ -485,6 +485,34 @@ function stress.strata_at_domain(S, x, y, z, col)
 	local d = (stress.strata_ref_y(S, x, z) - y) * S.cos_dip
 	if d < 0 then return S.beds[1].lith, 1, 0 end           -- 柱狀圖頂面以上：最上面那層往上延伸
 	col = col or strata_column_raw(S, x, z, d)
+	if S.pods then
+		local fr = stress.pod_frac(S, x, z, d)
+		if fr then
+			local _, i = bed_at(S, d, col)
+			return "coal", i, fr
+		end
+	end
+	return bed_at(S, d, col)
+end
+-- 煤透鏡（S.pods，config 的 rockmech_coal_lens）：(x, z) 這一欄、離柱狀圖頂面 d（真厚度）是不是在透鏡裡；是的話回傳在透鏡裡的位置（0 頂 … 1 底）。
+-- 平面是橢圓（長軸沿傾向），厚度中間最厚、往邊緣拋物線變薄，再加一點起伏；頂面平行層面，上傾那端高出平地 2 m
+function stress.pod_frac(S, x, z, d)
+	for _, p in ipairs(S.pods) do
+		local a = (x * S.sin_dd + z * S.cos_dd - (p.x * S.sin_dd + p.z * S.cos_dd)) / p.hl
+		local b = (x * S.cos_dd - z * S.sin_dd - (p.x * S.cos_dd - p.z * S.sin_dd)) / p.hw
+		local r2 = a * a + b * b
+		if r2 < 1 then
+			if not p.d then
+				local xu, zu = p.x - p.hl * S.sin_dd, p.z - p.hl * S.cos_dd
+				p.d = (stress.strata_ref_y(S, xu, zu) - p.y_up) * S.cos_dip
+			end
+			local t = p.t * (1 - r2) * (0.8 + 0.4 * fbm(x / 9, z / 9, 83))
+			if d >= p.d and d < p.d + t then return (d - p.d) / t end
+		end
+	end
+end
+-- 柱狀圖第幾層（d：離頂面的真厚度；col：strata_column 的結果）
+bed_at = function(S, d, col)
 	local prev = 0
 	for i, bot in ipairs(col) do
 		if d < bot then

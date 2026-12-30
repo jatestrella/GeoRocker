@@ -949,6 +949,20 @@ function config.load(get, opts)
 				end
 			end
 		end
+		-- 煤透鏡 rockmech_coal_lens = x,z,長,寬,厚（可以用分號列好幾塊）：平地底下一小塊河道沉積的煤（stress.strata_at_domain），
+		-- 中心 (x, z)、長軸沿傾向、中間最厚，順著層面傾斜；上傾那端的頂面高出平地 2 m（被侵蝕掉），所以那端露出地表。
+		-- 只蓋掉原本的岩性，不推動底下的層。要放在平地上（頂面的高度用 surface_y 算）
+		local lens = get("rockmech_coal_lens" .. sfx)
+		if lens and lens ~= "" then
+			for part in tostring(lens):gmatch("[^;]+") do
+				local v = {}
+				for n in part:gmatch("-?[%d.]+") do v[#v + 1] = tonumber(n) end
+				if #v >= 5 and v[3] > 0 and v[4] > 0 and v[5] > 0 then
+					S.pods = S.pods or {}
+					table.insert(S.pods, {x = v[1], z = v[2], hl = v[3] / 2, hw = v[4] / 2, t = v[5], y_up = cfg.surface_y + 2})
+				else warnings[#warnings + 1] = "rockmech_coal_lens" .. sfx .. ": 要 x,z,長,寬,厚（忽略 " .. part .. "）" end
+			end
+		end
 		return S
 	end
 	-- 地表風化 rockmech_weathered_depth（m）：礦層離地面這麼深以內品位變差（地表 35%，到這個深度恢復）
