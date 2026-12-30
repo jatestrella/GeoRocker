@@ -521,7 +521,7 @@ local function excavator(kind, P)
 		local eye = {x = pos.x + fx * def.eye_fwd + fz * side, y = pos.y + eh + def.eye_up - V.EYE_HEIGHT, z = pos.z + fz * def.eye_fwd - fx * side}
 		local reach = P.dig_reach
 		if self.chase and self.chase:get_pos() then
-			eye = vector.add(self.chase:get_pos(), {x = 0, y = eh, z = 0})
+			eye = V.chase_eye(self, d)
 			reach = P.dig_reach + 12   -- 追蹤相機在車子後方，射線要長一點
 		end
 		-- 先找方塊

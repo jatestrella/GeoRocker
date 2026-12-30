@@ -215,7 +215,7 @@ local function aim(self, d, with_trucks)
 	local eye = {x = pos.x + fx * def.eye_fwd + fz * side, y = pos.y + eh + def.eye_up - V.EYE_HEIGHT, z = pos.z + fz * def.eye_fwd - fx * side}
 	local reach = AIM_REACH
 	if self.chase and self.chase:get_pos() then
-		eye = vector.add(self.chase:get_pos(), {x = 0, y = eh, z = 0})
+		eye = V.chase_eye(self, d)
 		reach = AIM_REACH + 12
 	end
 	for pt in core.raycast(eye, vector.add(eye, vector.multiply(look, reach)), with_trucks, false) do

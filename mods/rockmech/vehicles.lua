@@ -836,7 +836,7 @@ function V.aim_node(self, d, def, reach)
 		eye = {x = pos.x + def.cab_eye.x * c - def.cab_eye.z * sn, y = pos.y + def.cab_eye.y, z = pos.z + def.cab_eye.x * sn + def.cab_eye.z * c}
 	end
 	if self.chase and self.chase:get_pos() then
-		eye = vector.add(self.chase:get_pos(), {x = 0, y = eh, z = 0})
+		eye = V.chase_eye(self, d)
 		reach = reach + 12
 	end
 	for pt in core.raycast(eye, vector.add(eye, vector.multiply(look, reach)), false, false) do
@@ -896,6 +896,22 @@ local function chase_pos(self, def, d)
 	end
 	local eh = d and d:get_properties().eye_height or SIT_EYE
 	return {x = e.x, y = e.y - eh, z = e.z}
+end
+-- 追蹤相機時眼睛的位置（瞄準用）
+function V.chase_eye(self, d)
+	local def = TYPES[self.vkind]
+	local p = chase_pos(self, def, d)
+	local eh = d and d:get_properties().eye_height or SIT_EYE
+	return {x = p.x, y = p.y + eh, z = p.z}
+end
+-- 自己的引擎（V.client_follows）：相機點掛在車身中心上方 0.5 m，半徑寫在相機點的 infotext，
+-- 客戶端每一格畫面自己算環繞位置（luanti-src 的 camera.cpp），轉滑鼠不會抖
+local function orbit_tag(self, def)
+	local R = self.orbit_r or V.orbit_range(def)
+	if self.chase and self.chase_tag ~= R then
+		self.chase:set_properties({infotext = ("georocker_orbit=%.2f"):format(R)})
+		self.chase_tag = R
+	end
 end
 
 function V.passable(name)
@@ -1866,6 +1882,12 @@ function V.set_chase(self, d, on)
 		c:set_yaw(self.object:get_yaw())
 		c:get_luaentity().vehicle = self
 		self.chase = c
+		self.chase_tag = nil
+		self.chase_client = V.client_follows(d)
+		if self.chase_client then
+			c:set_attach(self.object, "", {x = 0, y = 5, z = 0}, {x = 0, y = 0, z = 0})
+			orbit_tag(self, def)
+		end
 		chase_hide(self, d, true)
 		d:set_detach()
 		d:set_attach(c, "", {x = 0, y = 0, z = 0}, {x = 0, y = 0, z = 0})
@@ -2306,8 +2328,8 @@ function V.register(kind, def)
 			if self.chase then
 				if self.chase:get_pos() and d then
 					V.orbit_wheel(self, def, d)
-					self.chase:move_to(chase_pos(self, def, d), true)
-					self.chase:set_yaw(yaw)      -- 自己的引擎：相機跟著這個點的方向轉，環繞相機留在車子的同一側
+					if self.chase_client then orbit_tag(self, def)
+					else self.chase:move_to(chase_pos(self, def, d), true) end
 				else drop_chase(self) end
 			end
 			-- 作業鍵（防連按：各車自己設 self.t_act）

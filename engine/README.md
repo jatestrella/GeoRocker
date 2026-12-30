@@ -8,6 +8,9 @@ GeoRocker 用的引擎是 Luanti 5.15.1 加上這個資料夾裡的補丁。Luan
 - `camera-follow.patch`：掛在物件上的玩家（開車），客戶端每一格畫面照掛載對象實際顯示的方向轉相機，
   開車轉彎時視角完全滑順。版本字串加 `-georocker`，伺服器（mods/rockmech/vehicles.lua 的 `V.client_follows`）
   看到就不再從伺服器轉視角；原版 Luanti 照舊由伺服器轉。
+  同一個補丁也做環繞相機（camera.cpp）：玩家掛在 infotext 是 `georocker_orbit=<半徑>` 的物件上時，
+  相機放在「掛載點 − 視線方向 × 半徑」，被方塊擋住就拉近，每一格畫面在客戶端算，轉滑鼠不會抖。
+  掛載鏈有好幾層時（玩家 → 相機點 → 車子），照最上層（車子）的方向轉。
 
 ## 編譯（Windows，Visual Studio 2022 + vcpkg）
 
