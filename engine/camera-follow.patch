@@ -1,0 +1,56 @@
+diff --git a/src/client/content_cao.h b/src/client/content_cao.h
+index c1cb302..babbe03 100644
+--- a/src/client/content_cao.h
++++ b/src/client/content_cao.h
+@@ -181,6 +181,8 @@ class GenericCAO : public ClientActiveObject
+ 	const v3f getVelocity() const override final { return m_velocity; }
+ 
+ 	inline const v3f &getRotation() const { return m_rotation; }
++	// GeoRocker: interpolated (visible) yaw in degrees, for the camera of attached players
++	inline f32 getVisualYaw() const { return rot_translator.val_current.Y; }
+ 
+ 	bool isImmortal() const;
+ 
+diff --git a/src/client/game.cpp b/src/client/game.cpp
+index c7b774b..7aec5ef 100644
+--- a/src/client/game.cpp
++++ b/src/client/game.cpp
+@@ -563,6 +563,24 @@ void Game::run()
+ 		processUserInput(dtime);
+ 		// Update camera before player movement to avoid camera lag of one frame
+ 		updateCameraDirection(&cam_view_target, dtime);
++		// GeoRocker: when attached (driving a vehicle), turn the camera with the parent's
++		// visible (interpolated) yaw every frame, so the view follows the vehicle smoothly
++		{
++			LocalPlayer *lp = client->getEnv().getLocalPlayer();
++			GenericCAO *parent = lp ? dynamic_cast<GenericCAO *>(lp->getParent()) : nullptr;
++			if (parent) {
++				f32 y = parent->getVisualYaw();
++				if (m_follow_parent_id == parent->getId()) {
++					f32 d = wrapDegrees_180(y - m_follow_parent_yaw);
++					cam_view_target.camera_yaw += d;
++					cam_view.camera_yaw += d;
++				}
++				m_follow_parent_id = parent->getId();
++				m_follow_parent_yaw = y;
++			} else {
++				m_follow_parent_id = 0;
++			}
++		}
+ 		if (m_cache_cam_smoothing <= 0.0f) {
+ 			cam_view.camera_yaw = cam_view_target.camera_yaw;
+ 			cam_view.camera_pitch = cam_view_target.camera_pitch;
+diff --git a/src/client/game_internal.h b/src/client/game_internal.h
+index a446256..ea735e6 100644
+--- a/src/client/game_internal.h
++++ b/src/client/game_internal.h
+@@ -370,6 +370,9 @@ class Game {
+ 	bool m_invert_hotbar_mouse_wheel;
+ 
+ 	bool m_first_loop_after_window_activation = false;
++	// GeoRocker: the camera of an attached player turns with the parent object (vehicles)
++	u16 m_follow_parent_id = 0;
++	f32 m_follow_parent_yaw = 0.0f;
+ 	bool m_camera_offset_changed = false;
+ 	bool m_game_focused = false;
+ 

@@ -230,7 +230,20 @@ end
 -- 伺服器讀到的視線是客戶端晚一步回報的：回報值是我們送過的某一個（回音）→ 從最新送出的值接著加；
 -- 不是（滑鼠動過）→ 把滑鼠轉的量加到最新送出的值上。轉過的角度不會被晚到的回報吃掉
 local function wrap(a) return (a + math.pi) % (2 * math.pi) - math.pi end
+-- GeoRocker 自己編的引擎（版本字串含 georocker，luanti-src 的 game.cpp）：客戶端每一格畫面照掛載對象實際顯示的方向轉相機，
+-- 完全滑順，伺服器就不用再轉（不然轉兩次）。原版 Luanti 照舊由伺服器轉
+local follows = {}
+function V.client_follows(p)
+	local name = p:get_player_name()
+	if follows[name] == nil then
+		local info = core.get_player_information(name)
+		follows[name] = (info and info.version_string or ""):find("georocker", 1, true) ~= nil
+	end
+	return follows[name]
+end
+core.register_on_leaveplayer(function(p) follows[p:get_player_name()] = nil end)
 function V.turn_look(self, p, dyaw)
+	if V.client_follows(p) then return end
 	local name = p:get_player_name()
 	self.look_st = self.look_st or {}
 	local st = self.look_st[name]
@@ -1850,6 +1863,7 @@ function V.set_chase(self, d, on)
 		self.wi_last = d:get_wield_index()
 		local c = core.add_entity(chase_pos(self, def), CHASE)
 		if not c then return end
+		c:set_yaw(self.object:get_yaw())
 		c:get_luaentity().vehicle = self
 		self.chase = c
 		chase_hide(self, d, true)
@@ -2293,6 +2307,7 @@ function V.register(kind, def)
 				if self.chase:get_pos() and d then
 					V.orbit_wheel(self, def, d)
 					self.chase:move_to(chase_pos(self, def, d), true)
+					self.chase:set_yaw(yaw)      -- 自己的引擎：相機跟著這個點的方向轉，環繞相機留在車子的同一側
 				else drop_chase(self) end
 			end
 			-- 作業鍵（防連按：各車自己設 self.t_act）
