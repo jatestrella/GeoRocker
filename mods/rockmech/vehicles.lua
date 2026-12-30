@@ -200,6 +200,13 @@ local function eye_offset(def)
 	local s = seat_of(def)
 	return {x = ((def.eye_side or 0) - s.x) * 10, y = (def.eye_up - EYE_HEIGHT - s.y) * 10, z = (def.eye_fwd - s.z) * 10}
 end
+-- 自己的引擎（V.client_follows）＋有 cab_eye 的車：第三人稱位移送 CAB_MARK（坐在車上強制第一人稱，用不到），
+-- 引擎看到就把第一人稱位移當成車身座標（像看正前方時），每一格畫面照視線與「這一格畫出來的車頭」的夾角轉
+-- （luanti-src 的 camera.cpp）：伺服器只在上車時送一次，轉彎、轉頭時眼睛都固定在駕駛室裡、不會抖
+local CAB_MARK, THIRD_OFF = {x = 10, y = -10, z = 5}, {x = 0, y = 15, z = -5}
+function V.third_off(p, def)
+	return (def and def.cab_eye and p and V.client_follows(p)) and CAB_MARK or THIRD_OFF
+end
 -- 乘客的眼睛（有 cab_eye 的車）：前座跟駕駛同一排、同高，後座照座位往後
 local function pass_cam(def, s)
 	local ds = seat_of(def)
@@ -210,6 +217,7 @@ function V.cam_follow(self, def, yaw)
 	if not def.cab_eye then return end
 	self.cam_last = self.cam_last or {}
 	local function upd(p, t)
+		if V.client_follows(p) then return end
 		local name = p:get_player_name()
 		local o = cam_offset(t, p:get_look_horizontal() - yaw, p:get_properties().eye_height)
 		local l = self.cam_last[name]
@@ -859,10 +867,10 @@ core.register_entity(CHASE, {
 		end)
 	end,
 })
--- 環繞半徑：預設、最近、最遠（滾輪調整，V.orbit_wheel）
+-- 環繞半徑：預設（也是最遠）、最近（滾輪調整，V.orbit_wheel）
 function V.orbit_range(def)
 	local r0 = def.orbit or ((def.rear or def.half) + def.half + 4)
-	return r0, math.max(4, (def.rear or def.half) + 1), math.min(30, r0 * 2.5)       -- 最近：車尾外 1 m；最遠 2.5 倍、不超過 30 m
+	return r0, math.min(r0, math.max(4, (def.rear or def.half) + 1)), r0       -- 最近：車尾外 1 m；最遠就是預設（不能拉得比預設遠，空拍機才有用）
 end
 -- 滾輪拉近拉遠：伺服器讀不到滾輪，但滾輪會換快捷欄選的格子（開車時快捷欄藏起來了）。
 -- 格子往後一格（滾輪往下）拉遠 15 %、往前一格拉近；換過的格子留著（引擎沒有設定選哪一格的函式）
@@ -1712,7 +1720,7 @@ function V.seat_driver(self, player)
 	local def = TYPES[self.vkind]
 	player:set_detach()             -- 換掛載的對象要先拆下來，客戶端才會更新位置
 	player:set_attach(self.object, "", seat_pos(def), {x = 0, y = 0, z = 0})
-	player:set_eye_offset(eye_offset(def), {x = 0, y = 15, z = -5})
+	player:set_eye_offset(eye_offset(def), V.third_off(player, def))
 	self.cam_last = nil
 	player:set_camera({mode = "first"})
 	set_seated(player, true)
@@ -1729,7 +1737,7 @@ function V.board_driver(self, player)
 		player:set_attach(self.object, "", seat_pos(def), {x = 0, y = 0, z = 0})
 		player:set_look_horizontal(self.object:get_yaw())
 	end
-	player:set_eye_offset(eye_offset(def), {x = 0, y = 15, z = -5})
+	player:set_eye_offset(eye_offset(def), V.third_off(player, def))
 	self.cam_last = nil
 	player:set_camera({mode = "first"})
 	set_seated(player, true, def.pushed and "stand")
@@ -1807,7 +1815,7 @@ local function pass_on(self, player, side)
 			if pe and pe ~= self and pe.driver == name then hud_clear(pe, player); pe.driver = nil end
 			player:set_detach()
 			player:set_attach(self.object, "", {x = s.x * 10, y = s.y * 10, z = s.z * 10}, {x = 0, y = 0, z = 0})
-			player:set_eye_offset(def.cab_eye and cam_offset(pass_cam(def, s)) or pass_seat_eye(def, s), {x = 0, y = 15, z = -5})
+			player:set_eye_offset(def.cab_eye and cam_offset(pass_cam(def, s)) or pass_seat_eye(def, s), V.third_off(player, def))
 			if self.cam_last then self.cam_last[player:get_player_name()] = nil end
 			player:set_camera({mode = "first"})
 			set_seated(player, true)
@@ -1872,7 +1880,7 @@ function V.set_chase(self, d, on)
 		drop_chase(self)
 		d:set_detach()
 		d:set_attach(self.object, "", seat_pos(def), {x = 0, y = 0, z = 0})
-		d:set_eye_offset(eye_offset(def), {x = 0, y = 15, z = -5})
+		d:set_eye_offset(eye_offset(def), V.third_off(d, def))
 		self.cam_last = nil
 	else
 		d:set_look_vertical(0.35)          -- 環繞相機從斜後上方看
@@ -2061,7 +2069,7 @@ function V.register(kind, def)
 				clicker:set_attach(self.object, "", seat_pos(def), {x = 0, y = 0, z = 0})
 			end
 			-- 第三人稱：盡量抬高（上限 y 1.5 m、前後 ±0.5 m），從後上方看得到駕駛艙與手臂
-			clicker:set_eye_offset(eye_offset(def), {x = 0, y = 15, z = -5})
+			clicker:set_eye_offset(eye_offset(def), V.third_off(clicker, def))
 			self.cam_last = nil
 			clicker:set_camera({mode = "first"})
 			set_seated(clicker, true, def.pushed and "stand")
