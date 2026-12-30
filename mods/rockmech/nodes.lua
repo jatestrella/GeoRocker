@@ -251,6 +251,17 @@ if jt.style == "plane" then      -- 只有 plane 樣式才註冊（DFN 地圖是
 	end
 end
 
+-- 煤的光澤（鏡煤條帶＋亮點）：疊一層不吃品位調色盤的貼圖（tile 的 color 蓋過調色盤），依世界座標對齊、一張蓋 4×4 格
+-- （不會一格一格重複）。側面有順著層面的條帶和亮點，頂面、底面（層面）只有亮點。貼圖由 tools/coal_gloss.py 產生
+do
+	local SIDE = {name = "rockmech_coal_gloss_side.png", color = "white", align_style = "world", scale = 4}
+	local TOP = {name = "rockmech_coal_gloss_top.png", color = "white", align_style = "world", scale = 4}
+	for _, name in ipairs(rockmech.lith_nodes) do
+		local l = rockmech.lith_of_node[name]
+		if l and l.name == "coal" then core.override_item(name, {overlay_tiles = {TOP, TOP, SIDE, SIDE, SIDE, SIDE}}) end
+	end
+end
+
 -- 依目前的節理材質設定，取得某岩性在某位置應顯示的 node 名稱
 function rockmech.joint_variant_for(key, pos)
 	if not jt.enabled or jt.style == "mesh" or jt.style == "q5e" then return rockmech.node_of_lith[key] end
