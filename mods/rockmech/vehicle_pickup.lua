@@ -100,7 +100,7 @@ local def = {desc = S("Light truck"), short = S("Light truck"), color = c, cap =
 	power = 80,                   -- 馬力 (kW)：空車很快；滿載（三包碎石約 7.5 t）上坡就慢下來
 	max_grade = math.rad(20),
 	tire = 0.6, no_ahs = true,
-	half = 1.0, top = 0.95, lat = {-0.6, 0.6}, eye_up = 1.15, eye_fwd = 1.05, eye_side = -0.45, rear = 3.5,
+	half = 1.0, top = 0.95, lat = {-0.6, 0.6}, eye_up = 1.15, eye_fwd = 1.2, eye_side = -0.45, rear = 3.5,
 	seat = {x = -0.45, y = -0.5, z = 0.45},
 	passengers = {{x = 0.45, y = -0.5, z = 0.45, front = true}},
 	mirror = {x = 1.0, y = 0.6, z = 0.9},
@@ -130,7 +130,7 @@ do
 		{pos = {x = 0, y = -0.6, z = -1.25}, size = {x = 1.7, y = 0.2, z = 4.5}, tex = {dark, dark, dark, dark, dark, dark}},
 		-- 平頭駕駛室（擋風玻璃在 z = +1.0，相機在它前面一點）
 		{pos = {x = 0, y = 0.2, z = 0.25}, size = {x = 1.8, y = 1.4, z = 1.5}, alpha = true,
-			tex = {paint, paint, side, V.flip_side(side), back, front}},
+			tex = {paint, paint, side, V.flip_side(side), front, back}},     -- 第五面 +Z 是車頭（擋風玻璃）
 		-- 保險桿、車燈
 		{pos = {x = 0, y = -0.45, z = 1.02}, size = {x = 1.8, y = 0.2, z = 0.06},
 			tex = {dark, dark, dark, dark, dark, "[fill:16x16:#2a2a2a^[fill:3x16:0,0:#f0e070^[fill:3x16:13,0:#f0e070"}},

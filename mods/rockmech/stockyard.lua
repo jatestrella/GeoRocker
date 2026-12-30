@@ -318,9 +318,7 @@ core.register_globalstep(function(dtime)
 	ot = 0
 	local players = core.get_connected_players()
 	if #players == 0 then return end
-	for _, y in pairs(all_yards()) do draw_outline(y, players) end
-	local fy = fixed_yard and fixed_yard()
-	if fy then draw_outline(fy, players) end
+	for _, y in pairs(all_yards()) do draw_outline(y, players) end     -- 固定收煤場不畫：有木樁、繩子圍著
 end)
 
 ---------------------------------------------------------------------------
@@ -696,6 +694,7 @@ end)
 ---------------------------------------------------------------------------
 -- 固定收煤場（地圖設定 rockmech_fixed_yard = 中心x,中心z,邊長,棚子x,棚子z；單機）：地圖一開始就有的一塊露天堆置處，
 -- 路邊一個小棚子（鐵皮屋頂、四根柱子、桌子、磅秤），白天有一位收煤的阿伯站在棚子下。
+--   場地整平成碎石地（不是碎石，不會被收走），四周小木樁拉繩子圍起來，靠路那一邊留 GATE 格的入口。
 --   碎石、太空包放進範圍裡，煤量 SETTLE 秒沒再增加（還在卸貨就等一下），他就把含煤的全部收走，
 --   照行情價付錢（市價 × rockmech_stockyard_ref，跟煤商一樣，不能自己訂價）給附近的玩家。純廢石不收，留著。
 --   阿伯在：白天（07:00–20:00）而且有人在 NEAR m 內；晚上收工回家，棚子還在。
@@ -724,6 +723,39 @@ if FY and cfg.solo then
 	shed_node(POST, S("Coal buying shed"), {-0.07, -0.5, -0.07, 0.07, 0.5, 0.07}, {WOOD})
 	shed_node(TABLE, S("Coal buying shed"), {{-0.45, 0.3, -0.35, 0.45, 0.38, 0.35},
 		{-0.4, -0.5, -0.3, -0.33, 0.3, -0.23}, {0.33, -0.5, -0.3, 0.4, 0.3, -0.23}, {-0.4, -0.5, 0.23, -0.33, 0.3, 0.3}, {0.33, -0.5, 0.23, 0.4, 0.3, 0.3}}, {WOOD})
+	-- 場地：碎石地（荒地，沒有草）；圍籬：小木樁＋繩子（connected nodebox，自己接上旁邊的木樁、繩子）
+	local GROUND, STAKE, ROPE = "rockmech:yard_gravel", "rockmech:yard_stake", "rockmech:yard_rope"
+	local GATE = 6
+	core.register_node(GROUND, {
+		description = S("Gravel ground"),
+		tiles = {core.global_exists("default") and "default_gravel.png^[colorize:#8a7c66:120^[fill:2x2:3,9:#5a5048^[fill:2x1:11,4:#6a6058"
+			or "[fill:16x16:#8a7c66"},
+		is_ground_content = false, diggable = false, on_blast = noop, drop = "",
+		groups = {not_in_creative_inventory = 1},
+		sounds = core.global_exists("default") and default.node_sound_gravel_defaults and default.node_sound_gravel_defaults() or nil,
+	})
+	local HEMP = "#c8b088"
+	local RY0, RY1 = 1 / 32, 3 / 32          -- 繩子的高度（貼圖 32 格的第 13、14 列：木樁側面在同一高度有一圈繩子）
+	local function rope_arms(w)
+		return {connect_front = {-w, RY0, -0.5, w, RY1, -w}, connect_back = {-w, RY0, w, w, RY1, 0.5},
+			connect_left = {-0.5, RY0, -w, -w, RY1, w}, connect_right = {w, RY0, -w, 0.5, RY1, w}}
+	end
+	local function fence_node(name, fixed, w, tiles)
+		local box = rope_arms(w)
+		box.type, box.fixed = "connected", fixed
+		core.register_node(name, {
+			description = S("Rope fence"), drawtype = "nodebox", paramtype = "light", sunlight_propagates = true,
+			node_box = box, connects_to = {STAKE, ROPE}, tiles = tiles,
+			selection_box = {type = "fixed", fixed = {-0.1, -0.5, -0.1, 0.1, 0.3, 0.1}},
+			is_ground_content = false, diggable = false, on_blast = noop, drop = "",
+			groups = {not_in_creative_inventory = 1},
+		})
+	end
+	fence_node(STAKE, {-0.06, -0.5, -0.06, 0.06, 0.28, 0.06}, 0.03,
+		{"[fill:32x32:" .. HEMP .. "^[fill:4x4:14,14:#8a6a44", "[fill:32x32:" .. HEMP .. "^[fill:4x4:14,14:#8a6a44",
+			"[fill:32x32:#8a6a44^[fill:32x2:0,13:" .. HEMP})
+	fence_node(ROPE, {-0.03, RY0, -0.03, 0.03, RY1, 0.03}, 0.03, {"[fill:16x16:" .. HEMP})
+
 	shed_node(SCALE, S("Platform scale"), {{-0.4, -0.5, -0.4, 0.4, -0.38, 0.4}, {0.25, -0.38, -0.08, 0.35, 0.5, 0.08}, {0.2, 0.25, -0.15, 0.4, 0.5, 0.15}},
 		{"[fill:16x16:#5a6a5a^[fill:12x12:2,2:#6a7a6a", "[fill:16x16:#3a4a3a", "[fill:16x16:#5a6a5a^[fill:6x6:5,1:#f0f0e8^[fill:1x3:8,2:#c03030"})
 
@@ -767,10 +799,80 @@ if FY and cfg.solo then
 		core.log("action", ("[rockmech] 固定收煤場：棚子 (%d,%d,%d)、範圍中心 (%d,%d) %d m"):format(sx, yc, sz, fy.x, fy.z, fy.size))
 		return true
 	end
+
+	-- 場地：範圍連同外圍一圈整平到最低的地面（跟路一樣高），鋪碎石地；外圍一圈立木樁、拉繩子，靠路（柏油最多）那一邊留入口。
+	-- 柏油、棚子的格子不動。舊世界（棚子蓋好、還沒有場地）也補做一次
+	local function shed_cell(x, z, y0)
+		for y = y0, y0 + 4 do
+			local n = core.get_node({x = x, y = y, z = z}).name
+			if n == ROOF or n == POST or n == TABLE or n == SCALE then return true end
+		end
+	end
+	local function build_yard()
+		local cx, cz = math.floor(FY.x + 0.5), math.floor(FY.z + 0.5)
+		local h = math.floor(FY.size / 2)
+		local x0, x1, z0, z1 = cx - h, cx + FY.size - h - 1, cz - h, cz + FY.size - h - 1
+		local ground, level = {}, nil
+		for x = x0 - 1, x1 + 1 do for z = z0 - 1, z1 + 1 do
+			local g = rockmech.ground_y(x, z, 40, -30)
+			local n = g and core.get_node({x = x, y = g, z = z}).name
+			local skip = not g or rockmech.pave_level[n] or shed_cell(x, z, g - 2)
+			ground[x .. "," .. z] = not skip and g or false
+			if g and not skip and (not level or g < level) then level = g end
+		end end
+		if not level then return false end
+		for x = x0 - 1, x1 + 1 do for z = z0 - 1, z1 + 1 do
+			local g = ground[x .. "," .. z]
+			if g then
+				for y = level + 1, math.max(g, level) + 3 do core.set_node({x = x, y = y, z = z}, {name = "air"}) end
+				for y = math.min(g, level), level do core.set_node({x = x, y = y, z = z}, {name = GROUND}) end
+			end
+		end end
+		-- 入口在哪一邊：外圍往外 3 格內柏油最多的那邊（都沒有：離棚子最近的那邊）
+		local sides = {
+			{n = "s", fixed = z0 - 1, along = "x", lo = x0 - 1, hi = x1 + 1, out = {0, -1}},
+			{n = "n", fixed = z1 + 1, along = "x", lo = x0 - 1, hi = x1 + 1, out = {0, 1}},
+			{n = "w", fixed = x0 - 1, along = "z", lo = z0 - 1, hi = z1 + 1, out = {-1, 0}},
+			{n = "e", fixed = x1 + 1, along = "z", lo = z0 - 1, hi = z1 + 1, out = {1, 0}},
+		}
+		local function cell(sd, t) if sd.along == "x" then return t, sd.fixed else return sd.fixed, t end end
+		local gate, best
+		for _, sd in ipairs(sides) do
+			local score = 0
+			for t = sd.lo + 1, sd.hi - 1 do
+				local x, z = cell(sd, t)
+				for k = 1, 3 do
+					local px, pz = x + sd.out[1] * k, z + sd.out[2] * k
+					local g = rockmech.ground_y(px, pz, level + 6, level - 6)
+					if g and rockmech.pave_level[core.get_node({x = px, y = g, z = pz}).name] then score = score + 1 end
+				end
+			end
+			local mx, mz = cell(sd, (sd.lo + sd.hi) / 2)
+			score = score * 1000 - vector.distance({x = mx, y = 0, z = mz}, {x = FY.sx, y = 0, z = FY.sz})
+			if not best or score > best then gate, best = sd, score end
+		end
+		local mid = (gate.lo + gate.hi) / 2
+		local g0, g1 = math.floor(mid - GATE / 2 + 0.5), math.floor(mid - GATE / 2 + 0.5) + GATE - 1
+		for _, sd in ipairs(sides) do
+			for t = sd.lo, sd.hi do
+				local x, z = cell(sd, t)
+				local in_gate = sd == gate and t >= g0 and t <= g1
+				if ground[x .. "," .. z] and not in_gate then
+					local post = t == sd.lo or t == sd.hi or (t - sd.lo) % 3 == 0
+						or (sd == gate and (t == g0 - 1 or t == g1 + 1))
+					core.set_node({x = x, y = level + 1, z = z}, {name = post and STAKE or ROPE})
+				end
+			end
+		end
+		fy.x, fy.z, fy.y, fy.size, fy.ground, fy.gate = cx, cz, level + 1, FY.size, true, gate.n
+		storage:set_string(FKEY, core.serialize(fy))
+		core.log("action", ("[rockmech] 固定收煤場：場地 (%d..%d, %d..%d) 地面 y %d，入口在 %s 邊"):format(x0, x1, z0, z1, level, gate.n))
+		return true
+	end
 	local building = false
 	local wait = 0
 	core.register_globalstep(function(dtime)
-		if fy and fy.built or building then return end
+		if fy and fy.built and fy.ground or building then return end
 		wait = wait + dtime
 		if wait < 5 then return end
 		wait = 0
@@ -781,14 +883,17 @@ if FY and cfg.solo then
 		local p2 = {x = math.max(FY.x, FY.sx) + r, y = 60, z = math.max(FY.z, FY.sz) + r}
 		core.emerge_area(p1, p2, function(_, _, rem)
 			if rem > 0 then return end
-			local ok, err = pcall(build)
+			local ok, err = pcall(function()
+				if not (fy and fy.built) and not build() then return end
+				build_yard()
+			end)
 			if not ok then core.log("error", "[rockmech] 固定收煤場：" .. tostring(err)) end
 			building = false
 		end)
 	end)
 
 	-- 收煤的阿伯
-	local LINES_WAIT = {S("Bring your coal here. I weigh it and pay on the spot."), S("Coal goes inside the yellow outline."),
+	local LINES_WAIT = {S("Bring your coal here. I weigh it and pay on the spot."), S("Coal goes inside the rope."),
 		S("Mind the rocks: I only pay for the coal.")}
 	local LINES_PAID = {S("All weighed. Here's your money."), S("Good coal. Come back tomorrow."), S("That's a lot of shale in there.")}
 	core.register_entity(OLDMAN, {
