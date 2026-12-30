@@ -51,7 +51,8 @@ local function keys_of(self)
 	local out = {}
 	for _, k in ipairs(def.keys and def.keys(self) or {}) do out[#out + 1] = k end
 	if def.hold_controls and def.hold_controls(self) then return out end   -- 按鍵歸車子自己用（作業籠）：不接共用的 Z、Shift
-	-- Z（切換視角）是固定的操作，按鍵列不寫
+	-- Z（切換視角）是固定的操作，按鍵列不寫；環繞相機時寫滾輪（拉近拉遠，vehicles.lua chase_pos）
+	if self.chase then out[#out + 1] = {S("Mouse wheel"), S("Camera distance")} end
 	out[#out + 1] = {"Shift", def.pushed and S("Let go") or S("Get out")}
 	return out
 end

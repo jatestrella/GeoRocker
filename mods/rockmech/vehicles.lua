@@ -846,9 +846,27 @@ core.register_entity(CHASE, {
 		end)
 	end,
 })
+-- 環繞半徑：預設、最近、最遠（滾輪調整，V.orbit_wheel）
+function V.orbit_range(def)
+	local r0 = def.orbit or ((def.rear or def.half) + def.half + 4)
+	return r0, math.max(4, (def.rear or def.half) + 1), math.min(30, r0 * 2.5)       -- 最近：車尾外 1 m；最遠 2.5 倍、不超過 30 m
+end
+-- 滾輪拉近拉遠：伺服器讀不到滾輪，但滾輪會換快捷欄選的格子（開車時快捷欄藏起來了）。
+-- 格子往後一格（滾輪往下）拉遠 15 %、往前一格拉近；換過的格子留著（引擎沒有設定選哪一格的函式）
+function V.orbit_wheel(self, def, d)
+	local wi = d:get_wield_index()
+	local last = self.wi_last
+	self.wi_last = wi
+	if not last or wi == last then return end
+	local n = math.max(2, d:hud_get_hotbar_itemcount())
+	local dd = (wi - last) % n
+	if dd > n / 2 then dd = dd - n end
+	local r0, lo, hi = V.orbit_range(def)
+	self.orbit_r = math.max(lo, math.min(hi, (self.orbit_r or r0) * 1.15 ^ dd))
+end
 local function chase_pos(self, def, d)
 	local p, yaw = self.object:get_pos(), self.object:get_yaw()
-	local R = def.orbit or ((def.rear or def.half) + def.half + 4)
+	local R = self.orbit_r or V.orbit_range(def)
 	local look = d and d:get_look_dir() or {x = -math.sin(yaw) * 0.95, y = -0.3, z = math.cos(yaw) * 0.95}
 	local c = {x = p.x, y = p.y + 0.5, z = p.z}
 	local e = {x = c.x - look.x * R, y = c.y - look.y * R, z = c.z - look.z * R}
@@ -1829,6 +1847,7 @@ function V.set_chase(self, d, on)
 		self.cam_last = nil
 	else
 		d:set_look_vertical(0.35)          -- 環繞相機從斜後上方看
+		self.wi_last = d:get_wield_index()
 		local c = core.add_entity(chase_pos(self, def), CHASE)
 		if not c then return end
 		c:get_luaentity().vehicle = self
@@ -2271,7 +2290,9 @@ function V.register(kind, def)
 			end
 			-- 追蹤相機跟著車子
 			if self.chase then
-				if self.chase:get_pos() and d then self.chase:move_to(chase_pos(self, def, d), true)
+				if self.chase:get_pos() and d then
+					V.orbit_wheel(self, def, d)
+					self.chase:move_to(chase_pos(self, def, d), true)
 				else drop_chase(self) end
 			end
 			-- 作業鍵（防連按：各車自己設 self.t_act）
