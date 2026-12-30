@@ -12,6 +12,7 @@ local c = "#3a5a8a"
 local def = {desc = S("4WD SUV"), short = S("SUV"), color = c, cap = 0, speed = 6,
 	top_speed = 22, accel = 3,    -- 直線加速到約 79 km/h
 	max_grade = math.rad(30),     -- 四輪驅動
+	power = 150,                  -- 馬力 (kW)：2.5 t 的車，緩坡上照樣跑極速，15° 約 70 km/h
 	tire = 0.75,
 	half = 1.0, top = 0.8, lat = {-0.6, 0.6}, eye_up = 1.1, eye_fwd = 0.15, eye_side = -0.45, rear = 3.5,
 	seat = {x = -0.45, y = -0.6, z = -0.7},      -- 駕駛（左前，左駕）；乘客：副駕駛、後座兩人

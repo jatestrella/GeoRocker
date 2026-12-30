@@ -1241,19 +1241,24 @@ function V.rolling_resistance(pos, def, dir)
 	return sum / 2
 end
 
--- 輪胎車的馬力上限車速：馬力固定，牽引力 × 車速 = 總重 × g × (RR + 坡度) × 車速。
--- 馬力照「滿載、總阻力 rr.ref 剛好跑到極速」定，所以 v = 極速 × rr.ref × 滿載總重 ÷ (總重 × (RR + tan 坡度))；下坡阻力 ≤ 0 不限
+-- 輪胎車的馬力上限車速：馬力固定，牽引力 × 車速 = 總重 × g × (RR + 坡度) × 車速，所以 v = 馬力 ÷ (總重 × g × (RR + tan 坡度))；
+-- 下坡阻力 ≤ 0 不限。馬力：車種有 def.power (kW) 就用它（休旅車、發財車這種輕車，馬力重量比比工程車高很多）；
+-- 沒有就照「滿載、總阻力 rr.ref 剛好跑到極速」定（卡車、礦卡）。下面的單位是 t·m/s（kW ÷ g）
+local G = 9.81
+local function power_of(def, kind)
+	if def.power then return def.power / G end
+	local full = (V.MASS[kind] or 20) + def.cap / NLEV * rockmech.cfg.failure.gamma_other / 10
+	return def.top_speed * rockmech.cfg.rr.ref * full
+end
 function V.power_speed(self, def, kind, rr, grade)
 	local R = rr + math.tan(grade)
 	if R <= 0 then return math.huge end
-	local full = (V.MASS[kind] or 20) + def.cap / NLEV * rockmech.cfg.failure.gamma_other / 10
-	return def.top_speed * rockmech.cfg.rr.ref * full / (gross_mass(self, kind) * R)
+	return power_of(def, kind) / (gross_mass(self, kind) * R)
 end
--- 引擎負載（0–1）：用掉的馬力 ÷ 馬力 = v × 總重 × (RR + tanθ) ÷ (極速 × rr.ref × 滿載總重)。引擎聲照這個變大（engine_update）
+-- 引擎負載（0–1）：用掉的馬力 ÷ 馬力 = v × 總重 × (RR + tanθ) ÷ 馬力。引擎聲照這個變大（engine_update）
 function V.engine_load(self, def, kind, rr, grade, v)
-	local full = (V.MASS[kind] or 20) + def.cap / NLEV * rockmech.cfg.failure.gamma_other / 10
 	local R = math.max(0, rr + math.tan(grade))
-	return math.min(1, math.abs(v) * gross_mass(self, kind) * R / (def.top_speed * rockmech.cfg.rr.ref * full))
+	return math.min(1, math.abs(v) * gross_mass(self, kind) * R / power_of(def, kind))
 end
 
 -- 車頭（倒車時車尾）的左右兩條輪跡壓到碎石：每一格每趟判定一次，碎石只往外側擠（往前後流會把車轍填回去）。
