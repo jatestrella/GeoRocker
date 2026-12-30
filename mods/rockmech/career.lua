@@ -1972,7 +1972,8 @@ if cfg.solo and not cfg.teacher then
 end
 
 -- 新手裝備：第一次進遊戲就發十字鎬、鏟子、手推車（每張地圖都發；背包放不下的掉在腳邊）
-local STARTER = {"rockmech:pick", "rockmech:shovel", "rockmech:cart_item"}
+local STARTER = {"rockmech:pick", "rockmech:shovel"}
+if cfg.starter_cart then STARTER[#STARTER + 1] = "rockmech:cart_item" end   -- rockmech_starter_cart = false 不發（開局送發財車的地圖）
 if cfg.solo then STARTER[#STARTER + 1] = "rockmech:catalog" end           -- 型錄：哪裡都能叫貨（加價）
 if cfg.stockyard then STARTER[#STARTER + 1] = "rockmech:yard_sign" end      -- 堆置處告示牌（stockyard.lua）
 for _, it in ipairs(cfg.starter_items or {}) do STARTER[#STARTER + 1] = it end     -- 地圖設定 rockmech_starter_items

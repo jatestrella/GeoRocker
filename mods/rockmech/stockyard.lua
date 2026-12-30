@@ -190,6 +190,13 @@ local function scan(y)
 				local base = rockmech.rubble_base[node.name]
 				local g = pure_of(base, node.param2, ore_of(y))
 				list[#list + 1] = {p = p, name = node.name, base = base, lv = lv, p2 = node.param2, g = g}
+			elseif node.name == rockmech.BAG then
+				-- 太空包（vehicle_pickup.lua）：裡面的碎石照它的成分算
+				local d = rockmech.bag_read(p)
+				if d then
+					local p2 = rockmech.assay.p2(d.c)
+					list[#list + 1] = {p = p, name = node.name, base = d.base, lv = d.lv, p2 = p2, g = pure_of(d.base, p2, ore_of(y)), bag = true}
+				end
 			end
 		end
 	end)
@@ -215,6 +222,7 @@ local function take(y, want)
 		if need <= 0.01 then break end
 		local per = tons_of(1)
 		local k = math.min(c.lv, math.ceil(need / per))
+		if c.bag then k = c.lv end       -- 太空包整包拿走
 		local left = c.lv - k
 		if left <= 0 then core.remove_node(c.p)
 		else core.swap_node(c.p, {name = rockmech.rubble_with_level(c.base, left, c.p2), param2 = c.p2}) end
@@ -285,6 +293,24 @@ core.register_node(SIGN, {
 })
 
 -- 外框：告示牌 30 m 內的人看得到（每秒畫一次，只給那個人）
+local function draw_outline(y, players)
+	local sp = sign_pos(y)
+	for _, pl in ipairs(players) do
+		if vector.distance(pl:get_pos(), sp) < 30 then
+			local name = pl:get_player_name()
+			local h = math.floor(y.size / 2)
+			local function mark(i, j)
+				local x, z = y.x + i, y.z + j
+				local gy = rockmech.ground_y(math.floor(x + 0.5), math.floor(z + 0.5), y.y + 8, y.y - 6) or y.y - 1
+				core.add_particle({pos = {x = x, y = gy + 0.6, z = z}, expirationtime = 1.1, size = 3, playername = name,
+					texture = "[fill:4x4:#ffd040", glow = 8})
+			end
+			local lo, hi = -h - 0.5, y.size - h - 0.5
+			for t = lo, hi, 1 do mark(t, lo); mark(t, hi); mark(lo, t); mark(hi, t) end
+		end
+	end
+end
+local fixed_yard          -- 固定收煤場（下面）
 local ot = 0
 core.register_globalstep(function(dtime)
 	ot = ot + dtime
@@ -292,23 +318,9 @@ core.register_globalstep(function(dtime)
 	ot = 0
 	local players = core.get_connected_players()
 	if #players == 0 then return end
-	for acc, y in pairs(all_yards()) do
-		local sp = sign_pos(y)
-		for _, pl in ipairs(players) do
-			if vector.distance(pl:get_pos(), sp) < 30 then
-				local name = pl:get_player_name()
-				local h = math.floor(y.size / 2)
-				local function mark(i, j)
-					local x, z = y.x + i, y.z + j
-					local gy = rockmech.ground_y(math.floor(x + 0.5), math.floor(z + 0.5), y.y + 8, y.y - 6) or y.y - 1
-					core.add_particle({pos = {x = x, y = gy + 0.6, z = z}, expirationtime = 1.1, size = 3, playername = name,
-						texture = "[fill:4x4:#ffd040", glow = 8})
-				end
-				local lo, hi = -h - 0.5, y.size - h - 0.5
-				for t = lo, hi, 1 do mark(t, lo); mark(t, hi); mark(lo, t); mark(hi, t) end
-			end
-		end
-	end
+	for _, y in pairs(all_yards()) do draw_outline(y, players) end
+	local fy = fixed_yard and fixed_yard()
+	if fy then draw_outline(fy, players) end
 end)
 
 ---------------------------------------------------------------------------
@@ -681,6 +693,182 @@ core.register_on_player_receive_fields(function(player, formname, fields)
 	return true
 end)
 
+---------------------------------------------------------------------------
+-- 固定收煤場（地圖設定 rockmech_fixed_yard = 中心x,中心z,邊長,棚子x,棚子z；單機）：地圖一開始就有的一塊露天堆置處，
+-- 路邊一個小棚子（鐵皮屋頂、四根柱子、桌子、磅秤），白天有一位收煤的阿伯站在棚子下。
+--   碎石、太空包放進範圍裡，煤量 SETTLE 秒沒再增加（還在卸貨就等一下），他就把含煤的全部收走，
+--   照行情價付錢（市價 × rockmech_stockyard_ref，跟煤商一樣，不能自己訂價）給附近的玩家。純廢石不收，留著。
+--   阿伯在：白天（07:00–20:00）而且有人在 NEAR m 內；晚上收工回家，棚子還在。
+--   跟玩家自己劃的堆置處分開（一個帳戶一處照舊）：自己劃的可以在礦坑旁、自己訂價、範圍大，但要等煤商開車來。
+-- 棚子等小鎮整地完（village_ground）才蓋，只蓋一次（mod storage fixedyard）。
+---------------------------------------------------------------------------
+local FY = cfg.fixed_yard
+if FY and cfg.solo then
+	local FKEY = "fixedyard"
+	local OLDMAN = "rockmech:coal_buyer"
+	local SETTLE = 10
+	local NEAR = 48
+	local ROOF, POST, TABLE, SCALE = "rockmech:shed_roof", "rockmech:shed_post", "rockmech:shed_table", "rockmech:shed_scale"
+	local WOOD = "[fill:16x16:#8a6a44^[fill:16x1:0,3:#7a5c3a^[fill:16x1:0,11:#7a5c3a"
+	local TIN = "[fill:16x16:#a4aab0^[fill:1x16:1,0:#80868c^[fill:1x16:5,0:#80868c^[fill:1x16:9,0:#80868c^[fill:1x16:13,0:#80868c"
+	local function noop() end
+	local function shed_node(name, desc, box, tiles)
+		core.register_node(name, {
+			description = desc, drawtype = "nodebox", paramtype = "light", sunlight_propagates = true,
+			node_box = {type = "fixed", fixed = box}, tiles = tiles,
+			is_ground_content = false, diggable = false, on_blast = noop, drop = "",
+			groups = {not_in_creative_inventory = 1},
+		})
+	end
+	shed_node(ROOF, S("Coal buying shed"), {-0.5, -0.5, -0.5, 0.5, -0.42, 0.5}, {TIN})
+	shed_node(POST, S("Coal buying shed"), {-0.07, -0.5, -0.07, 0.07, 0.5, 0.07}, {WOOD})
+	shed_node(TABLE, S("Coal buying shed"), {{-0.45, 0.3, -0.35, 0.45, 0.38, 0.35},
+		{-0.4, -0.5, -0.3, -0.33, 0.3, -0.23}, {0.33, -0.5, -0.3, 0.4, 0.3, -0.23}, {-0.4, -0.5, 0.23, -0.33, 0.3, 0.3}, {0.33, -0.5, 0.23, 0.4, 0.3, 0.3}}, {WOOD})
+	shed_node(SCALE, S("Platform scale"), {{-0.4, -0.5, -0.4, 0.4, -0.38, 0.4}, {0.25, -0.38, -0.08, 0.35, 0.5, 0.08}, {0.2, 0.25, -0.15, 0.4, 0.5, 0.15}},
+		{"[fill:16x16:#5a6a5a^[fill:12x12:2,2:#6a7a6a", "[fill:16x16:#3a4a3a", "[fill:16x16:#5a6a5a^[fill:6x6:5,1:#f0f0e8^[fill:1x3:8,2:#c03030"})
+
+	local function load_fy()
+		local s = storage:get_string(FKEY)
+		return s ~= "" and core.deserialize(s) or nil
+	end
+	local fy = load_fy()
+	fixed_yard = function() return fy and fy.built and fy or nil end
+	-- 路標（signpost.lua）指向棚子
+	function rockmech.fixed_yard_pos() return {x = FY.sx, z = FY.sz} end
+
+	-- 蓋棚子：3 × 3（棚子x,z 為中心），四角柱子、屋頂離地 2 m；腳下整成整格的表土
+	local function build()
+		local sx, sz = math.floor(FY.sx + 0.5), math.floor(FY.sz + 0.5)
+		local yc = rockmech.ground_y(sx, sz, 40, -30)
+		local cy = rockmech.ground_y(math.floor(FY.x + 0.5), math.floor(FY.z + 0.5), 40, -30)
+		if not (yc and cy) then return false end
+		for i = -1, 1 do for j = -1, 1 do
+			local x, z = sx + i, sz + j
+			local g = rockmech.ground_y(x, z, yc + 6, yc - 6) or (yc - 6)
+			for y = g + 1, yc do core.set_node({x = x, y = y, z = z}, {name = "rockmech:topsoil"}) end
+			for y = yc + 1, yc + 4 do core.set_node({x = x, y = y, z = z}, {name = "air"}) end      -- 比較高的那幾格削平
+			local n = core.get_node({x = x, y = yc, z = z}).name
+			if core.get_item_group(n, "rockmech_topsoil") > 0 or rockmech.rubble_level[n] then core.set_node({x = x, y = yc, z = z}, {name = "rockmech:topsoil"}) end
+			core.set_node({x = x, y = yc + 3, z = z}, {name = ROOF})
+		end end
+		for _, d in ipairs({{-1, -1}, {1, -1}, {-1, 1}, {1, 1}}) do
+			for y = yc + 1, yc + 2 do core.set_node({x = sx + d[1], y = y, z = sz + d[2]}, {name = POST}) end
+		end
+		-- 桌子在背對收煤場那一側，磅秤在靠收煤場那一側
+		local dx = FY.x > FY.sx and 1 or -1
+		core.set_node({x = sx - dx, y = yc + 1, z = sz}, {name = TABLE})
+		core.set_node({x = sx + dx, y = yc + 1, z = sz}, {name = SCALE})
+		for _, p in ipairs({{sx - dx, sz}, {sx + dx, sz}}) do
+			core.get_meta({x = p[1], y = yc + 1, z = p[2]}):set_string("infotext", S("Coal buying shed"))
+		end
+		fy = {x = math.floor(FY.x + 0.5), y = cy + 1, z = math.floor(FY.z + 0.5), size = FY.size, built = true, fixed = true,
+			npc = {x = sx, y = yc + 0.5, z = sz}, face = dx}
+		storage:set_string(FKEY, core.serialize(fy))
+		core.log("action", ("[rockmech] 固定收煤場：棚子 (%d,%d,%d)、範圍中心 (%d,%d) %d m"):format(sx, yc, sz, fy.x, fy.z, fy.size))
+		return true
+	end
+	local building = false
+	local wait = 0
+	core.register_globalstep(function(dtime)
+		if fy and fy.built or building then return end
+		wait = wait + dtime
+		if wait < 5 then return end
+		wait = 0
+		if storage:get_string("village_ground") ~= "1" then return end
+		building = true
+		local r = math.max(FY.size, 6) + 4
+		local p1 = {x = math.min(FY.x, FY.sx) - r, y = -40, z = math.min(FY.z, FY.sz) - r}
+		local p2 = {x = math.max(FY.x, FY.sx) + r, y = 60, z = math.max(FY.z, FY.sz) + r}
+		core.emerge_area(p1, p2, function(_, _, rem)
+			if rem > 0 then return end
+			local ok, err = pcall(build)
+			if not ok then core.log("error", "[rockmech] 固定收煤場：" .. tostring(err)) end
+			building = false
+		end)
+	end)
+
+	-- 收煤的阿伯
+	local LINES_WAIT = {S("Bring your coal here. I weigh it and pay on the spot."), S("Coal goes inside the yellow outline."),
+		S("Mind the rocks: I only pay for the coal.")}
+	local LINES_PAID = {S("All weighed. Here's your money."), S("Good coal. Come back tomorrow."), S("That's a lot of shale in there.")}
+	core.register_entity(OLDMAN, {
+		initial_properties = {
+			physical = false, collisionbox = {-0.3, 0, -0.3, 0.3, 1.7, 0.3},
+			visual = "mesh", mesh = "character.b3d", textures = {rockmech.npc_skin("buyer")},
+			nametag = S("Coal buyer"), nametag_color = "#ffd080", static_save = false,
+		},
+		on_activate = function(self)
+			self.object:set_armor_groups({immortal = 1})
+			self.object:set_animation({x = 0, y = 79}, 30)
+			rockmech.npc_dress(self.object, "buyer")
+		end,
+		on_step = function(self)
+			if not self.live then self.object:remove() end
+		end,
+		on_rightclick = function(self, clicker)
+			if clicker and clicker:is_player() then rockmech.npc_say(self.object, clicker, LINES_WAIT[math.random(#LINES_WAIT)]) end
+		end,
+	})
+	local man          -- 目前的實體
+	local function nearest_player(p)
+		local best, bd
+		local list = core.get_connected_players()
+		local fake = rockmech.stockyard_debug and rockmech.stockyard_debug.fake_player      -- 測試用：沒有真的玩家
+		if fake then list[#list + 1] = fake end
+		for _, pl in ipairs(list) do
+			local d = vector.distance(pl:get_pos(), p)
+			if d < NEAR and (not bd or d < bd) then best, bd = pl, d end
+		end
+		return best
+	end
+	local function set_man(on)
+		local alive = man and man:get_pos()
+		if on and not alive then
+			local p = fy.npc
+			man = core.add_entity({x = p.x, y = p.y, z = p.z}, OLDMAN)
+			if man then
+				man:get_luaentity().live = true
+				man:set_yaw(fy.face > 0 and -math.pi / 2 or math.pi / 2)     -- 面向收煤場
+			end
+		elseif not on and alive then
+			man:get_luaentity().live = false
+			man = nil
+		end
+	end
+	local seen, seen_t = nil, 0
+	local ft = 0
+	core.register_globalstep(function(dtime)
+		ft = ft + dtime
+		if ft < 1 then return end
+		ft = 0
+		if not (fy and fy.built) then return end
+		local pl = nearest_player({x = fy.npc.x, y = fy.npc.y, z = fy.npc.z})
+		local open = pl ~= nil and daytime()
+		set_man(open)
+		if not open then seen = nil; return end
+		local _, _, coal = stats(fy)
+		local now = core.get_gametime()
+		if coal < 0.05 then seen = nil; return end
+		if not seen or math.abs(coal - seen) > 0.01 then seen, seen_t = coal, now; return end
+		if now - seen_t < SETTLE then return end
+		seen = nil
+		local acc = rockmech.account_of(pl:get_player_name())
+		local ore = ore_of(fy)
+		local ask = math.floor(rockmech.ore_price(ore) * cfg.stockyard_ref + 0.5)
+		local got, pure = take(fy, math.huge)
+		if got <= 0 then return end
+		local pay = math.floor(pure * ask + 0.5)
+		rockmech.add_money(acc, pay)
+		if rockmech.count_sold then rockmech.count_sold(acc, pure) end
+		tell(acc, S("The coal buyer weighed @1 (@2 of coal) and paid @3 ($@4/t)", t1(got), t1(pure), money_text(pay), ("%d"):format(ask)))
+		for _, m in ipairs(rockmech.account_members(acc)) do core.sound_play("rockmech_coin", {to_player = m, gain = 0.8}, true) end
+		if man and man:get_pos() then
+			local line = pure / got < LOW_G and LINES_PAID[3] or LINES_PAID[math.random(2)]
+			say_near(man, line)
+		end
+	end)
+end
+
 -- 測試用：不經告示牌直接劃一處
 local function make(acc, pos, dx, dz, size, ask)
 	local y = {x = pos.x, y = pos.y, z = pos.z, dx = dx, dz = dz, size = size, ask = ask, sales = {}}
@@ -690,5 +878,5 @@ local function make(acc, pos, dx, dz, size, ask)
 	set_yard(acc, y)
 	return y
 end
-rockmech.stockyard_debug = {make = make, set_yard = set_yard, yard_of = yard_of, stats = stats, take = take, route_to = route_to, start_visit = start_visit, visits = visits,
+rockmech.stockyard_debug = {fixed = function() return fixed_yard and fixed_yard() end, make = make, set_yard = set_yard, yard_of = yard_of, stats = stats, take = take, route_to = route_to, start_visit = start_visit, visits = visits,
 	touches_road = touches_road, roads = roads}

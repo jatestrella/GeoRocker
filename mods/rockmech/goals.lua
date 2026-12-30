@@ -14,6 +14,7 @@
 --   blast [次數]                            起爆了幾次（鑽孔、貼面、ANFO；拒爆不算）
 --   yard                                    劃了堆置處
 --   sold 噸數                               累計賣出的純礦噸數（堆置處、地磅站、火車、收煤站、訂單都算）
+--   own 車種,車種…                         每一種車都至少有一台（例如 own truck,excavator）
 --   connect、advance、fault                  隧道：貫通（breakthrough.lua）、進洞幾 m、穿過斷層帶（tunnelgoals.lua）
 local S = rockmech.S
 local F = core.formspec_escape
@@ -312,6 +313,35 @@ G.register("sold", {
 	check = function(player, acc, a)
 		local c = storage:get_float("goal_sold:" .. acc)
 		return c >= a.n, ("%.1f / %d t"):format(math.min(c, a.n), a.n)
+	end,
+})
+
+-- own 車種,車種…：每一種都至少有一台（V.count_owned 數 mod storage 的車輛登記，5 秒查一次）
+local own_cache = {}
+G.register("own", {
+	parse = function(a)
+		local kinds = {}
+		for k in a:gmatch("[^,%s]+") do kinds[#kinds + 1] = k end
+		if #kinds == 0 then return nil, S("use: own kind,kind") end
+		return {kinds = kinds}
+	end,
+	check = function(player, acc, a)
+		local V = rockmech.vehicles
+		local key = acc .. "|" .. table.concat(a.kinds, ",")
+		local now = core.get_us_time() / 1e6
+		local c = own_cache[key]
+		if not c or now - c.t > 5 then
+			local parts, done = {}, true
+			for _, k in ipairs(a.kinds) do
+				local n = V.count_owned(acc, k)
+				local def = V.TYPES[k]
+				parts[#parts + 1] = (def and (def.short or def.desc) or k) .. (n > 0 and " ✓" or " ✗")
+				if n == 0 then done = false end
+			end
+			c = {t = now, done = done, text = table.concat(parts, "  ")}
+			own_cache[key] = c
+		end
+		return c.done, c.text
 	end,
 })
 

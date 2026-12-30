@@ -2452,3 +2452,24 @@ North weighbridge station=
 South weighbridge station=
 use: blast [count]=
 use: sold tons=
+
+### vehicle_pickup.lua, stockyard.lua
+Light truck=
+Bulk bag=
+Bulk bag: @1=
+Your hands are full: right-click to put it down first=
+Right-click to get in; Space unloads the bags=
+Unload bags=
+Space: unload the bags behind the truck=
+No room behind the truck for the bags=
+Coal buying shed=
+Platform scale=
+Coal buyer=
+Bring your coal here. I weigh it and pay on the spot.=
+Coal goes inside the yellow outline.=
+Mind the rocks: I only pay for the coal.=
+All weighed. Here's your money.=
+Good coal. Come back tomorrow.=
+That's a lot of shale in there.=
+The coal buyer weighed @1 (@2 of coal) and paid @3 ($@4/t)=
+use: own kind,kind=

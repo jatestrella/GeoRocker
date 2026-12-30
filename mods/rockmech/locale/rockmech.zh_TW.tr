@@ -2754,3 +2754,24 @@ North weighbridge station=北地磅站
 South weighbridge station=南地磅站
 use: blast [count]=用法：blast [次數]
 use: sold tons=用法：sold 噸數
+
+### vehicle_pickup.lua, stockyard.lua（發財車、太空包、收煤場）
+Light truck=發財車
+Bulk bag=太空包
+Bulk bag: @1=太空包：@1
+Your hands are full: right-click to put it down first=雙手滿了：先按右鍵放下
+Right-click to get in; Space unloads the bags=右鍵上車；空白鍵卸袋
+Unload bags=卸袋
+Space: unload the bags behind the truck=空白鍵：在車尾卸袋
+No room behind the truck for the bags=車尾後面沒地方放袋子
+Coal buying shed=收煤場
+Platform scale=磅秤
+Coal buyer=收煤的阿伯
+Bring your coal here. I weigh it and pay on the spot.=煤拿來這裡，秤完馬上付錢。
+Coal goes inside the yellow outline.=煤放在黃線裡面。
+Mind the rocks: I only pay for the coal.=石頭我不算錢，只算煤。
+All weighed. Here's your money.=秤好了，錢拿去。
+Good coal. Come back tomorrow.=這煤不錯，明天再來。
+That's a lot of shale in there.=裡面頁岩很多喔。
+The coal buyer weighed @1 (@2 of coal) and paid @3 ($@4/t)=收煤的阿伯秤了 @1（純煤 @2），付 @3（每噸 $@4）
+use: own kind,kind=用法：own 車種,車種

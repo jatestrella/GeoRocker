@@ -177,6 +177,9 @@ local function plan()
 		local r = rockmech.rail_load_pos()
 		if r then points[#points + 1] = {p = r, label = S("Rail loading point")} end
 	end
+	if rockmech.fixed_yard_pos then          -- 固定收煤場（stockyard.lua）
+		points[#points + 1] = {p = rockmech.fixed_yard_pos(), label = S("Coal buying shed")}
+	end
 	local td = cfg.tunnel_design
 	if td then
 		local n, s = td.a, td.b

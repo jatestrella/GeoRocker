@@ -2221,6 +2221,7 @@ dofile(rockmech.modpath .. "/vehicle_op.lua")        -- 重機操作員開鑽機
 dofile(rockmech.modpath .. "/vehicle_drillrig.lua")
 dofile(rockmech.modpath .. "/vehicle_bulktruck.lua")
 dofile(rockmech.modpath .. "/vehicle_suv.lua")
+dofile(rockmech.modpath .. "/vehicle_pickup.lua")     -- 發財車（太空包）
 dofile(rockmech.modpath .. "/vehicle_miner.lua")
 dofile(rockmech.modpath .. "/vehicle_lowboy.lua")
 dofile(rockmech.modpath .. "/vehicle_corerig.lua")

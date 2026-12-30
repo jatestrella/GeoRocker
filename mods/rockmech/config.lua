@@ -199,6 +199,7 @@ config.shop = {
 	{key = "broadcast_radio", shop = "tools", item = "rockmech:broadcast_radio", label = TR("Broadcast radio"), price = 500},
 	{key = "cart", shop = "vehicle", item = "rockmech:cart_item", label = TR("Hand cart"), price = 500},
 	{key = "suv", shop = "vehicle", item = "rockmech:suv_item", label = TR("SUV"), price = 3000},
+	{key = "pickup", shop = "vehicle", item = "rockmech:pickup_item", label = TR("Light truck"), price = 4000, solo = true},   -- 發財車（vehicle_pickup.lua）
 	{key = "truck", shop = "vehicle", item = "rockmech:truck_item", label = TR("Dump truck"), price = 10000},
 	{key = "excavator", shop = "vehicle", item = "rockmech:excavator_item", label = TR("Excavator"), price = 15000},
 	-- 破碎站只在 rockmech_sell_crusher 的地圖賣（sell_crusher）：破碎站不是買家，玩家自己蓋會直接蓋在礦旁邊收錢。
@@ -337,7 +338,7 @@ config.shop_tabs = {
 }
 
 -- 引擎額定功率（kW，fuel.lua 算油耗）：沒列的車不耗油（手推車靠人推）
-config.engine_kw = {suv = 150, truck = 300, haul = 1000, bulktruck = 250, anfotruck = 250, lowboy = 400, dozer = 250,
+config.engine_kw = {suv = 150, pickup = 80, truck = 300, haul = 1000, bulktruck = 250, anfotruck = 250, lowboy = 400, dozer = 250,
 	excavator = 120, excavator_big = 500, drillrig = 200, corerig = 100, jumbo = 150, charger = 100, miner = 500,
 	aerial = 150, crane = 250, heavyhaul = 500, masago = 250, mixer = 250, bolter = 110, sprayer = 110, erector = 110, support_rig = 150}
 
@@ -1040,6 +1041,13 @@ function config.load(get, opts)
 	local tmin, tmax = (get("rockmech_stockyard_tons") or ""):match("^%s*([%d%.]+)%s*,%s*([%d%.]+)%s*$")
 	cfg.stockyard_tmin, cfg.stockyard_tmax = tonumber(tmin) or 5, tonumber(tmax) or 40
 	if cfg.stockyard_tmax < cfg.stockyard_tmin then cfg.stockyard_tmin, cfg.stockyard_tmax = cfg.stockyard_tmax, cfg.stockyard_tmin end
+	-- 固定收煤場（stockyard.lua，單機）：rockmech_fixed_yard = 中心x,中心z,邊長,棚子x,棚子z（地圖一開始就有，白天有人收、照行情價）
+	do
+		local a = {}
+		for v in (get("rockmech_fixed_yard") or ""):gmatch("[^,%s]+") do a[#a + 1] = tonumber(v) end
+		if #a >= 5 then cfg.fixed_yard = {x = a[1], z = a[2], size = math.max(4, math.floor(a[3])), sx = a[4], sz = a[5]}
+		elseif #a > 0 then warnings[#warnings + 1] = "rockmech_fixed_yard 要 5 個數字：中心x,中心z,邊長,棚子x,棚子z" end
+	end
 	cfg.haul_fee = math.max(0, tonumber(get("rockmech_haul_fee") or "") or 300)
 	cfg.village = get("rockmech_village") == "true"
 	-- 基地類型 rockmech_base（只對村莊世界有效）：town 小鎮（預設，每種店家一間）；field 野外基地：只有交車區、收料處、
@@ -1451,7 +1459,9 @@ function config.load(get, opts)
 	-- 開局送的東西（新世界第一個進來的人；career.lua）：
 	--   rockmech_starter_vehicles = truck,excavator（車種，停在交車區）
 	--   rockmech_starter_items = 物品 數量,物品 數量…（放進背包）
+	--   rockmech_starter_cart = false（不發手推車：開局送發財車的地圖）
 	cfg.starter_vehicles, cfg.starter_items = {}, {}
+	cfg.starter_cart = parse_bool(get("rockmech_starter_cart")) ~= false
 	for k in (get("rockmech_starter_vehicles") or ""):gmatch("[^,%s]+") do cfg.starter_vehicles[#cfg.starter_vehicles + 1] = k end
 	for k in (get("rockmech_starter_items") or ""):gmatch("[^,]+") do
 		k = k:match("^%s*(.-)%s*$")
@@ -1484,6 +1494,7 @@ function config.load(get, opts)
 	cfg.pick_rubble_time = math.max(0.1, tonumber(get("rockmech_pick_rubble_time")) or 2)
 	cfg.shovel_time = math.max(0.1, tonumber(get("rockmech_shovel_time")) or 0.5)
 	cfg.cart_blocks = math.max(1, math.floor(tonumber(get("rockmech_cart_blocks")) or 3))
+	cfg.pickup_blocks = math.max(1, math.min(6, math.floor(tonumber(get("rockmech_pickup_blocks")) or 3)))   -- 發財車載幾包（vehicle_pickup.lua）
 	cfg.shop = {}
 	for _, it in ipairs(copy(config.shop)) do
 		if cfg.solo or not it.solo then
