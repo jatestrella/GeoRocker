@@ -22,6 +22,17 @@ if dn == "false" or dn == false then
 		core.set_timeofday(0.5)
 	end)
 end
+-- 走路速度：單機版比引擎預設（4 m/s）快一點，5 m/s（地圖大、要走的路長）。career.lua、link.lua 放開定身時也用這個
+rockmech.walk_speed = cfg.solo and 1.25 or 1
+if rockmech.walk_speed ~= 1 then
+	core.register_on_joinplayer(function(player)
+		local name = player:get_player_name()
+		core.after(0, function()      -- 等別的 joinplayer 做完（新世界生成小鎮時 career.lua 會先把玩家定住，速度 0 就不動）
+			local p = core.get_player_by_name(name)
+			if p and p:get_physics_override().speed == 1 then p:set_physics_override({speed = rockmech.walk_speed}) end
+		end)
+	end)
+end
 local SOLO_PRIVS = {interact = true, shout = true}
 if cfg.solo and not core.settings:get_bool("rockmech_dev", false) then
 	core.register_on_mods_loaded(function()

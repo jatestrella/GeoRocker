@@ -1819,7 +1819,7 @@ core.register_on_joinplayer(function(player)
 				if not p then return end
 				if spawn then p:set_pos(spawn) end
 				for _, h in ipairs(huds) do p:hud_remove(h) end
-				p:set_physics_override({speed = 1, jump = 1, gravity = 1})
+				p:set_physics_override({speed = rockmech.walk_speed or 1, jump = 1, gravity = 1})
 			end, function(f)
 				local p = core.get_player_by_name(name)
 				if p then

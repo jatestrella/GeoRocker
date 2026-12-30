@@ -320,7 +320,7 @@ local function arrive(player, cargo)
 	asked[name] = L.i                              -- 剛到，別馬上問要不要回去
 	player:set_pos({x = spot.x, y = gy + 1.5, z = spot.z})
 	player:set_look_horizontal(yaw)
-	player:set_physics_override({speed = 1, jump = 1, gravity = 1})
+	player:set_physics_override({speed = rockmech.walk_speed or 1, jump = 1, gravity = 1})
 	-- 背包：加回去（第一次來，這張地圖發的東西還在），放不下的掉在腳邊
 	local inv = player:get_inventory()
 	for ln, items in pairs(cargo.inv or {}) do
