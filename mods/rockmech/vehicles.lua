@@ -613,14 +613,15 @@ local function push_players(self, pos, yaw, def, regions)
 	end
 end
 
--- (x, z) 這一欄、y_from 往下 depth 格內最上面的實心面高度（不滿格碎石照級數），找不到回傳 nil
+-- (x, z) 這一欄、y_from 往下 depth 格內最上面的實心面高度（不滿格碎石、薄的表土照級數），找不到回傳 nil
+-- 薄的表土（woodwork.lua，坡腳和平地的表土零頭）要算進來：當成整格的話，車子在土上一直以為前面有台階，減速成爬行
 local function ground_top(x, y_from, z, depth)
 	local xi, zi = math.floor(x + 0.5), math.floor(z + 0.5)
 	for y = math.floor(y_from + 0.5), math.floor(y_from + 0.5) - depth, -1 do
 		local n = core.get_node({x = xi, y = y, z = zi}).name
 		local nd = core.registered_nodes[n]
 		if n ~= "air" and (not nd or nd.walkable ~= false) then
-			local k = rockmech.rubble_level[n] or rockmech.road_level[n] or rockmech.pave_level[n]
+			local k = rockmech.rubble_level[n] or rockmech.road_level[n] or rockmech.pave_level[n] or (rockmech.topsoil_level and rockmech.topsoil_level[n])
 			return k and (y - 0.5 + k / NLEV) or (y + 0.5)
 		end
 	end

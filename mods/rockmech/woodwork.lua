@@ -450,6 +450,7 @@ end
 
 local TOPSOIL = "rockmech:topsoil"
 local TOPSOIL_K = {[TOPSOIL] = NLEV}     -- 表土 → 厚度（八分之一公尺）；薄的表土在下面註冊
+rockmech.topsoil_level = TOPSOIL_K        -- 車子量地面高度（vehicles.lua ground_top）
 local function loosen(p)
 	local k = TOPSOIL_K[core.get_node(p).name]
 	if not k then return false end
