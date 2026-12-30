@@ -84,6 +84,13 @@ end
 local function cockpit_tex(kind)
 	local c = TYPES[kind].color
 	local dark, mid = "#1e1e1e", "#2c2c2c"
+	-- 相機在駕駛室裡面的車（def.cab_eye）：看得到真的車窗框、儀表板那面，只畫後照鏡的鏡框
+	if TYPES[kind].cab_eye then
+		return table.concat({"[fill:160x90:#00000000",
+			"^[fill:6x2:12,17:#303030", "^[fill:26x16:17,10:#151515", "^[fill:24x14:18,11:#7f9fb8",
+			"^[fill:6x2:142,17:#303030", "^[fill:26x16:117,10:#151515", "^[fill:24x14:118,11:#7f9fb8",
+			(TYPES[kind].rearcam or TYPES[kind].cam) and "^[fill:38x23:61,9:#151515^[fill:2x1:79,32:#303030" or ""})
+	end
 	return table.concat({
 		"[fill:160x90:#00000000",
 		"^[fill:160x7:0,0:" .. dark, "^[fill:160x2:0,7:" .. c,                        -- 車頂邊條

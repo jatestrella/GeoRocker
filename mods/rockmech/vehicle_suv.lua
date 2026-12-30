@@ -15,6 +15,7 @@ local def = {desc = S("4WD SUV"), short = S("SUV"), color = c, cap = 0, speed = 
 	power = 150,                  -- 馬力 (kW)：2.5 t 的車，緩坡上照樣跑極速，15° 約 70 km/h
 	tire = 0.75,
 	half = 1.0, top = 0.8, lat = {-0.6, 0.6}, eye_up = 1.1, eye_fwd = 0.15, eye_side = -0.45, rear = 3.5,
+	cab_eye = {x = -0.45, y = 0.5, z = -0.6},     -- 駕駛的眼睛：車廂裡、擋風玻璃後 60 cm
 	seat = {x = -0.45, y = -0.6, z = -0.7},      -- 駕駛（左前，左駕）；乘客：副駕駛、後座兩人
 	passengers = {{x = 0.45, y = -0.6, z = -0.7, front = true}, {x = -0.45, y = -0.6, z = -1.9}, {x = 0.45, y = -0.6, z = -1.9}},
 	mirror = {x = 1.1, y = 0.5, z = -0.1}, rearcam = {x = 0, y = 0.6, z = -3.6},   -- 後照鏡（A 柱旁）、倒車攝影機（車尾）

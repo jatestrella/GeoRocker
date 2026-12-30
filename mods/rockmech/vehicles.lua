@@ -183,9 +183,70 @@ V.EYE_HEIGHT = EYE_HEIGHT
 local function seat_of(def) return def.seat or {x = 0, y = 0, z = 0} end
 local function seat_pos(def) local s = seat_of(def); return {x = s.x * 10, y = s.y * 10, z = s.z * 10} end
 V.seat_pos = seat_pos
+-- def.cab_eye = {x, y, z}：駕駛的眼睛在車身座標的位置（駕駛室裡面；車窗從裡面看是半透明的）。
+--   實測（客戶端 mod 讀相機位置，2026-12-31）：第一人稱相機 = 車身中心 + 坐姿眼高 SIT_EYE + 視角位移；
+--   掛載位置（座位）不影響相機，視角位移跟著視線的水平方向轉。
+--   所以每一步照「視線 − 車頭」的夾角把位移轉回去（V.cam_follow），相機才固定在駕駛座上、轉頭不會甩出駕駛室。
+--   沒有 cab_eye 的車照舊用 eye_up／eye_fwd／eye_side（舊算法，各車已經照手感調過）
+local SIT_EYE = 0.8          -- player_api 坐姿（sit）的眼睛高度
+V.SIT_EYE = SIT_EYE
+local function cam_offset(t, rel, eh)
+	local c, sn = math.cos(rel or 0), math.sin(rel or 0)
+	return {x = (t.x * c + t.z * sn) * 10, y = (t.y - (eh or SIT_EYE)) * 10, z = (-t.x * sn + t.z * c) * 10}
+end
+V.cam_offset = cam_offset
 local function eye_offset(def)
+	if def.cab_eye then return cam_offset(def.cab_eye) end
 	local s = seat_of(def)
 	return {x = ((def.eye_side or 0) - s.x) * 10, y = (def.eye_up - EYE_HEIGHT - s.y) * 10, z = (def.eye_fwd - s.z) * 10}
+end
+-- 乘客的眼睛（有 cab_eye 的車）：前座跟駕駛同一排、同高，後座照座位往後
+local function pass_cam(def, s)
+	local ds = seat_of(def)
+	return {x = s.x, y = def.cab_eye.y, z = s.front and def.cab_eye.z or (s.z + def.cab_eye.z - ds.z)}
+end
+-- 每一步：車上的人（駕駛、乘客）的視角位移照視線與車頭的夾角重算（有 cab_eye 的車、沒開追蹤相機），變了 2 cm 以上才送
+function V.cam_follow(self, def, yaw)
+	if not def.cab_eye then return end
+	self.cam_last = self.cam_last or {}
+	local function upd(p, t)
+		local name = p:get_player_name()
+		local o = cam_offset(t, p:get_look_horizontal() - yaw, p:get_properties().eye_height)
+		local l = self.cam_last[name]
+		if not l or math.abs(l.x - o.x) + math.abs(l.y - o.y) + math.abs(l.z - o.z) > 0.2 then
+			p:set_eye_offset(o, {x = 0, y = 15, z = -5})
+			self.cam_last[name] = o
+		end
+	end
+	local d = self.driver and not self.chase and core.get_player_by_name(self.driver)
+	if d and d:get_attach() == self.object then upd(d, def.cab_eye) end
+	for name, i in pairs(self.pass or {}) do
+		local p = core.get_player_by_name(name)
+		local s = def.passengers and def.passengers[i]
+		if p and s and p:get_attach() == self.object then upd(p, pass_cam(def, s)) end
+	end
+end
+-- 車子轉彎時，車上的人的視線跟著轉同樣的角度（引擎不會：掛在車上的人視線方向是絕對的）。
+-- 伺服器讀到的視線是客戶端晚一步回報的：回報值是我們送過的某一個（回音）→ 從最新送出的值接著加；
+-- 不是（滑鼠動過）→ 把滑鼠轉的量加到最新送出的值上。轉過的角度不會被晚到的回報吃掉
+local function wrap(a) return (a + math.pi) % (2 * math.pi) - math.pi end
+function V.turn_look(self, p, dyaw)
+	local name = p:get_player_name()
+	self.look_st = self.look_st or {}
+	local st = self.look_st[name]
+	local cur = p:get_look_horizontal()
+	local now = core.get_us_time()
+	if not st or now - st.t > 1e6 then st = {L = cur, ack = cur, H = {}} end
+	local echo = false
+	for _, h in ipairs(st.H) do if math.abs(wrap(h - cur)) < 5e-4 then echo = true; break end end
+	local base = echo and st.L or (st.L + wrap(cur - st.ack))
+	st.ack = cur
+	local new = base + dyaw
+	p:set_look_horizontal(new)
+	st.L, st.t = new, now
+	st.H[#st.H + 1] = new
+	if #st.H > 16 then table.remove(st.H, 1) end
+	self.look_st[name] = st
 end
 
 -- 貼圖（[fill 組合）。cube 的六面：上、下、+X、−X、+Z（車頭：yaw 0 朝 +Z）、−Z
@@ -756,6 +817,11 @@ function V.aim_node(self, d, def, reach)
 	local pr = d.get_properties and d:get_properties()
 	local eh = pr and pr.eye_height or EYE_HEIGHT
 	local eye = {x = pos.x + fx * def.eye_fwd + fz * side, y = pos.y + eh + def.eye_up - EYE_HEIGHT, z = pos.z + fz * def.eye_fwd - fx * side}
+	if def.cab_eye then
+		local yaw = self.object:get_yaw()
+		local c, sn = math.cos(yaw), math.sin(yaw)
+		eye = {x = pos.x + def.cab_eye.x * c - def.cab_eye.z * sn, y = pos.y + def.cab_eye.y, z = pos.z + def.cab_eye.x * sn + def.cab_eye.z * c}
+	end
 	if self.chase and self.chase:get_pos() then
 		eye = vector.add(self.chase:get_pos(), {x = 0, y = eh, z = 0})
 		reach = reach + 12
@@ -766,7 +832,8 @@ function V.aim_node(self, d, def, reach)
 end
 
 -- 追蹤相機：Z 鍵時把駕駛掛到一個看不見、跟著車子的點上（Luanti 內建第三人稱拉不遠）。
--- 位置：車尾後 3.5 m、車頂上方 4 m（眼睛）
+-- 環繞：眼睛在「車身中心上方 0.5 m − 視線方向 × 半徑」，滑鼠轉到哪，相機就繞到車子的另一邊、看著車子。
+-- 半徑 def.orbit（預設 車尾長 + 半寬 + 4 m）；中間被地面、牆擋住就拉近到擋住的地方前面
 local CHASE = "rockmech:chasecam"
 core.register_entity(CHASE, {
 	initial_properties = {
@@ -779,11 +846,25 @@ core.register_entity(CHASE, {
 		end)
 	end,
 })
-local function chase_pos(self, def)
+local function chase_pos(self, def, d)
 	local p, yaw = self.object:get_pos(), self.object:get_yaw()
-	local back = (def.rear or def.half) + 3.5   -- 車尾後 3.5 m
-	local up = def.half + 4.0                 -- 車頂上方 4 m（眼睛）
-	return {x = p.x + math.sin(yaw) * back, y = p.y + up - EYE_HEIGHT, z = p.z - math.cos(yaw) * back}
+	local R = def.orbit or ((def.rear or def.half) + def.half + 4)
+	local look = d and d:get_look_dir() or {x = -math.sin(yaw) * 0.95, y = -0.3, z = math.cos(yaw) * 0.95}
+	local c = {x = p.x, y = p.y + 0.5, z = p.z}
+	local e = {x = c.x - look.x * R, y = c.y - look.y * R, z = c.z - look.z * R}
+	for pt in core.raycast(c, e, false, false) do
+		if pt.type == "node" then
+			local n = core.get_node(pt.under).name
+			local nd = core.registered_nodes[n]
+			if nd and nd.walkable ~= false then
+				local k = math.max(0, vector.distance(c, pt.intersection_point) - 0.4) / R
+				e = {x = c.x - look.x * R * k, y = c.y - look.y * R * k, z = c.z - look.z * R * k}
+				break
+			end
+		end
+	end
+	local eh = d and d:get_properties().eye_height or SIT_EYE
+	return {x = e.x, y = e.y - eh, z = e.z}
 end
 
 function V.passable(name)
@@ -1585,6 +1666,7 @@ function V.seat_driver(self, player)
 	player:set_detach()             -- 換掛載的對象要先拆下來，客戶端才會更新位置
 	player:set_attach(self.object, "", seat_pos(def), {x = 0, y = 0, z = 0})
 	player:set_eye_offset(eye_offset(def), {x = 0, y = 15, z = -5})
+	self.cam_last = nil
 	player:set_camera({mode = "first"})
 	set_seated(player, true)
 end
@@ -1601,6 +1683,7 @@ function V.board_driver(self, player)
 		player:set_look_horizontal(self.object:get_yaw())
 	end
 	player:set_eye_offset(eye_offset(def), {x = 0, y = 15, z = -5})
+	self.cam_last = nil
 	player:set_camera({mode = "first"})
 	set_seated(player, true, def.pushed and "stand")
 	if V.update_hud then V.update_hud(self) end
@@ -1677,7 +1760,8 @@ local function pass_on(self, player, side)
 			if pe and pe ~= self and pe.driver == name then hud_clear(pe, player); pe.driver = nil end
 			player:set_detach()
 			player:set_attach(self.object, "", {x = s.x * 10, y = s.y * 10, z = s.z * 10}, {x = 0, y = 0, z = 0})
-			player:set_eye_offset(pass_seat_eye(def, s), {x = 0, y = 15, z = -5})
+			player:set_eye_offset(def.cab_eye and cam_offset(pass_cam(def, s)) or pass_seat_eye(def, s), {x = 0, y = 15, z = -5})
+			if self.cam_last then self.cam_last[player:get_player_name()] = nil end
 			player:set_camera({mode = "first"})
 			set_seated(player, true)
 			self.pass[name] = i
@@ -1742,7 +1826,9 @@ function V.set_chase(self, d, on)
 		d:set_detach()
 		d:set_attach(self.object, "", seat_pos(def), {x = 0, y = 0, z = 0})
 		d:set_eye_offset(eye_offset(def), {x = 0, y = 15, z = -5})
+		self.cam_last = nil
 	else
+		d:set_look_vertical(0.35)          -- 環繞相機從斜後上方看
 		local c = core.add_entity(chase_pos(self, def), CHASE)
 		if not c then return end
 		c:get_luaentity().vehicle = self
@@ -1921,6 +2007,7 @@ function V.register(kind, def)
 			end
 			-- 第三人稱：盡量抬高（上限 y 1.5 m、前後 ±0.5 m），從後上方看得到駕駛艙與手臂
 			clicker:set_eye_offset(eye_offset(def), {x = 0, y = 15, z = -5})
+			self.cam_last = nil
 			clicker:set_camera({mode = "first"})
 			set_seated(clicker, true, def.pushed and "stand")
 			update_hud(self)
@@ -2070,7 +2157,14 @@ function V.register(kind, def)
 				local dyaw = turn * rate * dtime
 				yaw = yaw + dyaw
 				obj:set_yaw(yaw)
+				-- 車上的人視線跟著車子轉（追蹤相機也是：相機留在車子的同一側）
+				if d then V.turn_look(self, d, dyaw) end
+				for name in pairs(self.pass or {}) do
+					local p = core.get_player_by_name(name)
+					if p then V.turn_look(self, p, dyaw) end
+				end
 			end
+			V.cam_follow(self, def, yaw)
 			-- 外觀隨地形傾斜（角度平滑趨近）
 			if def.tilt then
 				local tp, tr = ground_tilt(pos, yaw, def)
@@ -2177,7 +2271,7 @@ function V.register(kind, def)
 			end
 			-- 追蹤相機跟著車子
 			if self.chase then
-				if self.chase:get_pos() and d then self.chase:move_to(chase_pos(self, def), true)
+				if self.chase:get_pos() and d then self.chase:move_to(chase_pos(self, def, d), true)
 				else drop_chase(self) end
 			end
 			-- 作業鍵（防連按：各車自己設 self.t_act）

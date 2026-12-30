@@ -102,6 +102,7 @@ local def = {desc = S("Light truck"), short = S("Light truck"), color = c, cap =
 	tire = 0.6, no_ahs = true,
 	half = 1.0, top = 0.95, lat = {-0.6, 0.6}, eye_up = 1.15, eye_fwd = 1.2, eye_side = -0.45, rear = 3.5,
 	seat = {x = -0.45, y = -0.5, z = 0.45},
+	cab_eye = {x = -0.4, y = 0.45, z = 0.55},     -- 駕駛的眼睛：駕駛室裡、擋風玻璃後 45 cm、車頂下 45 cm
 	passengers = {{x = 0.45, y = -0.5, z = 0.45, front = true}},
 	mirror = {x = 1.0, y = 0.6, z = 0.9},
 	exhaust = {x = 0.6, y = -0.8, z = -3.5},
