@@ -16,7 +16,8 @@ param(
 	[string]$Out = "",        # default: the folder that contains the Luanti root (e.g. D:\Teaching\GeoRocker)
 	[string]$Name = "GeoRocker",
 	[switch]$Class,           # also include the class maps (map.conf "mode = class"); the public package leaves them out
-	[string]$Branch = "release"   # branch the one-click updater follows (update.txt); a dev package passes its branch
+	[string]$Branch = "release",  # branch the one-click updater follows (update.txt); a dev package passes its branch
+	[string]$EngineBin = ""       # bin folder of the GeoRocker engine build (Luanti + games\georocker\engine patches); default: the Luanti root's bin
 )
 
 $ErrorActionPreference = "Stop"
@@ -47,7 +48,13 @@ New-Item -ItemType Directory -Force $stage | Out-Null
 
 Say "Copying engine"
 foreach ($d in @("bin", "builtin", "client", "fonts", "textures", "locale")) {
-	Copy-Tree (Join-Path $root $d) (Join-Path $stage $d) $null
+	if ($d -eq "bin" -and $EngineBin) {
+		Say "Engine binaries from $EngineBin"
+		Copy-Tree $EngineBin (Join-Path $stage "bin") $null
+		Get-ChildItem (Join-Path $stage "bin") -Include *.pdb, *.exp, *.lib, debug.txt* -Recurse | Remove-Item -Force
+	} else {
+		Copy-Tree (Join-Path $root $d) (Join-Path $stage $d) $null
+	}
 }
 New-Item -ItemType Directory -Force (Join-Path $stage "doc") | Out-Null
 Copy-Item (Join-Path $root "doc\README.md") (Join-Path $stage "doc\README.md")
@@ -122,9 +129,11 @@ try {
 $cls = "0"; if ($Class) { $cls = "1" }
 [System.IO.File]::WriteAllLines((Join-Path $stage "update.txt"), @(("branch = " + $Branch), ("class = " + $cls), ("installed = " + $installed)))
 
+$engineLine = "licensed under the GNU LGPL 2.1 or later. Source code: https://github.com/luanti-org/luanti"
+if ($EngineBin) { $engineLine += " (tag 5.15.1) with the GeoRocker patches in games\georocker\engine (build steps in engine\README.md)" }
 $notice = @(
 	"This package contains the Luanti engine 5.15.1 (https://www.luanti.org),",
-	"licensed under the GNU LGPL 2.1 or later. Source code: https://github.com/luanti-org/luanti",
+	$engineLine,
 	"Mods taken from Minetest Game keep their own license files inside games\georocker\mods\<mod>.",
 	"The start screen (builtin\mainmenu\init.lua) is replaced; the original is builtin\mainmenu\init_luanti.lua.",
 	"Font: Cubic 11 by ACh-K (https://github.com/ACh-K/Cubic-11), SIL Open Font License, see games\georocker\fonts\Cubic_11_OFL.txt."
