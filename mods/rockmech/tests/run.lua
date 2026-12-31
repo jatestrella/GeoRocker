@@ -38,6 +38,7 @@ local SPECS = {
 	"survey_spec.lua",
 	"tunnelsection_spec.lua",
 	"linkpath_spec.lua",
+	"roadprofile_spec.lua",
 }
 
 for _, f in ipairs(SPECS) do

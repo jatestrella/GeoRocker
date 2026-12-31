@@ -28,6 +28,7 @@ local NLEV = V.NLEV
 local ROAD_LEGAL = {truck = true}                -- 能上公路的車種
 local SCALE_L, SCALE_W = 10, 4                   -- 地磅長（沿路）、寬 (m)
 local ROAD_W = 8
+local GRADE, SHOULDER = 0.08, 6                  -- 公路最大坡度 8 %；路肩 6 m（挖填的地方做 1:1 邊坡）
 local ON_SCALE = {along = SCALE_L / 2 + 2, lat = ROAD_W / 2}   -- 車身中心在這個範圍內算停在地磅上
 local SCALE_BLOCK = "rockmech:weighbridge"
 local KIOSK, BAR, SIGN = "rockmech:haul_kiosk", "rockmech:haul_bar", "rockmech:haul_sign"
@@ -148,7 +149,7 @@ local function build_gate(G)
 	local pl = storage:get_string("pass_line")
 	if pl ~= "" then for _, q in ipairs(core.deserialize(pl) or {}) do try(q) end end
 	local at = at_
-	local entry = at(-SCALE_L / 2 - 14, 0)
+	local entry = at(-SCALE_L / 2 - 35, 0)          -- 地磅前 30 m 直線進站（不在地磅前面急轉彎）
 	local box = {x1 = math.min(from.x, entry.x) - 120, z1 = math.min(from.z, entry.z) - 120,
 		x2 = math.max(from.x, entry.x) + 120, z2 = math.max(from.z, entry.z) + 120}
 	local path
@@ -161,6 +162,7 @@ local function build_gate(G)
 		path = {from}
 	end
 	path[#path + 1] = entry
+	path[#path + 1] = at(-SCALE_L / 2 - 14, 0)
 	path[#path + 1] = at(-SCALE_L / 2 - 4, 0)
 	path[#path + 1] = at(SCALE_L / 2 + 4, 0)
 	local line = RL.smooth_line(path)
@@ -168,25 +170,20 @@ local function build_gate(G)
 	local keep = {}
 	for i = 1, #line, 2 do keep[#keep + 1] = {math.floor(line[i].x * 10 + 0.5) / 10, math.floor(line[i].z * 10 + 0.5) / 10} end
 	storage:set_string("haul_line" .. G.sfx, core.serialize(keep))
-	local ys = RL.profile(line, gy + 1)
+	-- 縱斷面：坡度上限 GRADE；地磅前後一段固定在 gy + 1（路面 = 地磅面），起點接小鎮那條路的路面高程，
+	-- 中間照地形（短距離平滑），超過坡度的地方挖填，地磅前用最大坡度接上去
+	local fixed = {}
+	for i, p in ipairs(line) do
+		if local_of(G, p) >= -SCALE_L / 2 - 10 then fixed[i] = gy + 1 end
+	end
+	local V2 = rockmech.village
+	local start_y = V2 and V2.road_height and V2.road_height(from.x, from.z)
+	local ys = RL.profile(line, nil, {grade = GRADE, fixed = fixed, start_y = start_y})
 	-- 經過池塘、河：路面不低於水面上一格（路堤填過去）
 	local wl = (tonumber(core.settings:get("water_level")) or 1) + 1
 	for i = 1, #ys do ys[i] = math.max(ys[i], wl) end
-	-- 地磅前後一段整平在 gy + 1（路面 = 地磅面），再往前 25 m 漸變
-	local flat_from
-	for i, p in ipairs(line) do
-		local a = local_of(G, p)
-		if a >= -SCALE_L / 2 - 10 then flat_from = flat_from or i; ys[i] = gy + 1 end
-	end
-	if flat_from then
-		for i = math.max(1, flat_from - 25), flat_from - 1 do
-			local t = (i - (flat_from - 25)) / 25
-			ys[i] = ys[i] + (gy + 1 - ys[i]) * t
-		end
-	end
 	local cells = {}
-	local V2 = rockmech.village
-	RL.stamp(cells, line, ys, function(x, z) return V2 and V2.in_village and V2.in_village(x, z, 1) or false end, ROAD_W)
+	RL.stamp(cells, line, ys, function(x, z) return V2 and V2.in_village and V2.in_village(x, z, 1) or false end, ROAD_W, SHOULDER)
 	rockmech.haul_debug.cells = cells
 	RL.pave_cells(cells, "往電廠的道路", function()
 		local lo, hi = at(-SCALE_L / 2 - 8, -ROAD_W), at(SCALE_L / 2 + 6, ROAD_W)

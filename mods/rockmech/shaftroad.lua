@@ -151,8 +151,18 @@ end
 -- 路面照實際地面（採場裡就是階面，跟兩旁齊高）；換階的地方靠平滑做出坡道：採場裡前後各 SMOOTH_Q m（5 m 一階 → 約 10%）
 local SMOOTH, SMOOTH_Q = 8, 25
 local function ground_surface(x, z) return cfg.surface_y + rockmech.stress.terrain_rise(cfg, x, z) + 1 end
-local function profile(line, end_y)
+-- o（新的道路：往電廠、相連地圖）：照 roadprofile.design 設計（坡度上限 o.grade、固定點 o.fixed[i]、起點 o.start_y），
+--   end_y 是終點的固定點；回傳 y、最大挖填
+local function profile(line, end_y, o)
 	local n = #line
+	if o then
+		local g, fixed = {}, {}
+		for i, p in ipairs(line) do g[i] = ground_surface(p.x, p.z) end
+		for i, h in pairs(o.fixed or {}) do fixed[i] = h end
+		if end_y then fixed[n] = fixed[n] or end_y end
+		if o.start_y then fixed[1] = o.start_y end
+		return rockmech.roadprofile.design(g, {grade = o.grade, fixed = fixed, smooth = o.smooth, curve = o.curve})
+	end
 	local gy, win = {}, {}
 	local T = cfg.terrain
 	for i, p in ipairs(line) do
@@ -175,21 +185,33 @@ local function profile(line, end_y)
 end
 
 -- 路面的每一格：key → {x, z, y = 路面高程, w = 離中線}。skip(x, z)：不鋪的格（預設：營地平台裡面）；width：路寬
-local function stamp(cells, line, ys, skip, width)
+-- shoulder（m）：路邊再往外 shoulder m 是路肩（sh = 離路邊幾 m）：挖填的地方做 1:1 邊坡，不留垂直的牆（pave 的 grade_side）
+local function stamp(cells, line, ys, skip, width, shoulder)
 	skip = skip or function(x, z) return x * x + z * z <= PAD * PAD end
 	local W = width or WIDTH
+	local E = W / 2 + (shoulder or 0)
+	-- 中線每 1 m 一點；離中線遠的地方（彎道外側）點距會超過 1 m、漏格：每段再切 sub 份
+	local sub = math.max(1, math.ceil(E / 4))
 	for i, p in ipairs(line) do
 		local a, b = line[math.max(1, i - 2)], line[math.min(#line, i + 2)]
 		local tx, tz = b.x - a.x, b.z - a.z
 		local L = math.sqrt(tx * tx + tz * tz)
 		if L > 0 then
 			local nx, nz = -tz / L, tx / L
-			for w = -W / 2, W / 2, 0.5 do
-				local x, z = math.floor(p.x + nx * w + 0.5), math.floor(p.z + nz * w + 0.5)
-				if not skip(x, z) then
-					local k = x .. "," .. z
-					local c = cells[k]
-					if not c or math.abs(w) < c.w then cells[k] = {x = x, z = z, y = ys[i], w = math.abs(w)} end
+			local q = line[i + 1]
+			for k = 0, (q and sub or 1) - 1 do
+				local f = k / sub
+				local px, pz = q and p.x + (q.x - p.x) * f or p.x, q and p.z + (q.z - p.z) * f or p.z
+				local py = q and ys[i] + (ys[i + 1] - ys[i]) * f or ys[i]
+				for w = -E, E, 0.5 do
+					local x, z = math.floor(px + nx * w + 0.5), math.floor(pz + nz * w + 0.5)
+					if not skip(x, z) then
+						local key = x .. "," .. z
+						local c = cells[key]
+						if not c or math.abs(w) < c.w then
+							cells[key] = {x = x, z = z, y = py, w = math.abs(w), sh = math.abs(w) > W / 2 and (math.abs(w) - W / 2) or nil}
+						end
+					end
 				end
 			end
 		end
@@ -203,12 +225,51 @@ local function natural(name)
 	if rockmech.lith_of_node[name] or rockmech.rubble_level[name] then return true end
 	if core.get_item_group(name, "rockmech_topsoil") > 0 then return true end      -- 表土（草）
 	if core.get_item_group(name, "water") > 0 then return true end      -- 水（池塘、河）：路堤填過去
-	return name == "default:tree" or name == "default:leaves" or name == "default:apple"
+	if name == "default:tree" or name == "default:leaves" or name == "default:apple" then return true end
+	-- 草、花這類長在地面上的植物（可以直接蓋過去的）：以前當成「有建築」整欄跳過，路上留下一個個沒鋪的洞
+	local def = core.registered_nodes[name]
+	return def ~= nil and def.buildable_to == true and def.walkable == false
 end
 local function is_air(name) return name == "air" or core.get_item_group(name, "water") > 0 end
 
+-- 路肩（c.sh = 離路邊幾 m）：地面限制在 路面 ± sh 之間（1:1 邊坡）：高的削掉、低的用壓實碎石填（路堤）
+local function grade_side(c)
+	local S = c.y
+	local hi, lo = math.floor(S + c.sh), math.ceil(S - c.sh)      -- 地面（最上面實心那格的頂面）的上下限（取整往緩的那邊）
+	for y = lo - 2, hi + 8 do
+		if not natural(core.get_node({x = c.x, y = y, z = c.z}).name) then return false end
+	end
+	-- 地面：從上往下第一格實心（樹不算）
+	local top
+	for y = hi + 30, lo - 30, -1 do
+		local n = core.get_node({x = c.x, y = y, z = c.z}).name
+		local def = core.registered_nodes[n]
+		if n ~= "air" and def and def.walkable ~= false and n ~= "default:tree" and n ~= "default:leaves" and n ~= "default:apple" then top = y; break end
+	end
+	if not top then return end
+	-- 不滿格的（薄表土、碎石）照實際厚度算頂面
+	local tn = core.get_node({x = c.x, y = top, z = c.z}).name
+	local frac = 1
+	local k = tn:match("_l(%d+)$") or tn:match("topsoil_(%d+)$")
+	if k then frac = tonumber(k) / NLEV elseif rockmech.rubble_level[tn] then frac = rockmech.rubble_level[tn] / NLEV end
+	if top + frac > hi then
+		for y = hi, top + 8 do
+			local p = {x = c.x, y = y, z = c.z}
+			if natural(core.get_node(p).name) then core.swap_node(p, {name = "air"}) end
+		end
+	elseif top + frac < lo then
+		local full = {name = rockmech.compact_of[rockmech.rubble_with_level(rockmech.RUBBLE, NLEV, P2)], param2 = P2}
+		for y = frac < 1 and top or top + 1, lo - 1 do
+			local p = {x = c.x, y = y, z = c.z}
+			core.swap_node(p, full)
+			rockmech.assay.set(p, full.name, rockmech.assay.new(P2))
+		end
+	end
+end
+
 -- asphalt：路面最上面一格鋪柏油（公路）；否則壓實碎石（礦區道路）。路基都是壓實的一般碎石
 local function pave(c, asphalt)
+	if c.sh then return grade_side(c) end
 	local S = c.y
 	local yb = math.ceil(S) - 1
 	local k = math.floor((S - yb) * NLEV + 0.5)
@@ -267,11 +328,13 @@ local function pave_cells(cells, label, done, asphalt)
 	end
 	local ncell, high, maxd, flush = 0, 0, 0, 0
 	for _, c in pairs(cells) do
+		if not c.sh then
 		ncell = ncell + 1
 		local d = c.y - (cfg.surface_y + rockmech.stress.terrain_rise(cfg, c.x, c.z) + 1)      -- 正：填，負：挖
 		if d > 5 then high = high + 1 end
 		if math.abs(d) <= 0.6 then flush = flush + 1 end
 		if math.abs(d) > math.abs(maxd) then maxd = d end
+		end
 	end
 	core.log("action", ("[rockmech] %s：跟地面齊高（±0.6 m）%d%%、填超過 5 m 的格 %d、最大挖填 %.1f m")
 		:format(label, math.floor(100 * flush / math.max(1, ncell) + 0.5), high, maxd))

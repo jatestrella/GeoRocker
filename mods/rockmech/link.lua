@@ -144,16 +144,18 @@ local function build_link(L)
 	local keep = {}
 	for i = 1, #line, 2 do keep[#keep + 1] = {math.floor(line[i].x * 10 + 0.5) / 10, math.floor(line[i].z * 10 + 0.5) / 10} end
 	storage:set_string("link_line_" .. L.i, core.serialize(keep))
-	local ys = RL.profile(line, gy + 1)
+	-- 縱斷面：坡度上限 8 %，路底前 12 m 固定在 gy + 1，起點接小鎮那條路的路面高程（往電廠的道路 haulroad.lua 一樣）
+	local fixed = {}
+	for i, p in ipairs(line) do
+		if local_of(L, p) >= -12 then fixed[i] = gy + 1 end
+	end
+	local V2 = rockmech.village
+	local start_y = V2 and V2.road_height and V2.road_height(from.x, from.z)
+	local ys = RL.profile(line, nil, {grade = 0.08, fixed = fixed, start_y = start_y})
 	local wl = (tonumber(core.settings:get("water_level")) or 1) + 1
 	for i = 1, #ys do ys[i] = math.max(ys[i], wl) end
-	-- 路底前 12 m 整平在 gy + 1
-	for i, p in ipairs(line) do
-		if local_of(L, p) >= -12 then ys[i] = gy + 1 end
-	end
 	local cells = {}
-	local V2 = rockmech.village
-	RL.stamp(cells, line, ys, function(x, z) return V2 and V2.in_village and V2.in_village(x, z, 1) or false end, ROAD_W)
+	RL.stamp(cells, line, ys, function(x, z) return V2 and V2.in_village and V2.in_village(x, z, 1) or false end, ROAD_W, 6)
 	RL.pave_cells(cells, "相連地圖的路", function()
 		local lo, hi = at(L, -12, -ROAD_W), at(L, 6, ROAD_W)
 		core.emerge_area({x = math.min(lo.x, hi.x), y = gy - 4, z = math.min(lo.z, hi.z)}, {x = math.max(lo.x, hi.x), y = gy + 8, z = math.max(lo.z, hi.z)},

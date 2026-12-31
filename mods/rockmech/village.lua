@@ -99,6 +99,63 @@ local function road_cells(roads)
 end
 V.road_cells = road_cells
 
+-- 道路縱斷面（rockmech.roadprofile）：每條路沿中線每 1 m 一點（r.line = {{x, z}, …}）、路面高程 r.h（最上面那格的頂面），
+-- 坡度上限 ROAD_GRADE（門前路、接到門前的短路 DRIVE_GRADE），短距離平滑。路面照這個高度鋪（不滿格的柏油），
+-- 橫向是平的；比地面高就填、低就挖，路邊再做 1:1 的邊坡（V.build_ground）
+local ROAD_GRADE, DRIVE_GRADE = 0.08, 0.15
+local function road_line(r)
+	local RP = rockmech.roadprofile
+	local pts = RP.resample(r.points, 1)
+	local line = {}
+	for i, p in ipairs(pts) do line[i] = {math.floor(p.x * 10 + 0.5) / 10, math.floor(p.z * 10 + 0.5) / 10} end
+	return line
+end
+-- 路面高程：最近的中線點（d 以內；沒有縱斷面的舊配置回傳 nil）
+local function height_on(roads, x, z, d)
+	local best, h = (d or 3) ^ 2, nil
+	for _, r in ipairs(roads) do
+		if r.h then
+			for i, q in ipairs(r.line) do
+				local dd = (q[1] - x) ^ 2 + (q[2] - z) ^ 2
+				if dd < best then best, h = dd, r.h[i] end
+			end
+		end
+	end
+	return h
+end
+-- 設計一條路的縱斷面：ground(x, z) 是地面那格的高度（頂面 = ground + 1）；fixed(i, q) 回傳固定的高程或 nil
+local function design_road(r, ground, grade, fixed_of, smooth, curve)
+	r.line = road_line(r)
+	local g, fixed = {}, {}
+	for i, q in ipairs(r.line) do
+		g[i] = ground(q[1], q[2]) + 1
+		local f = fixed_of and fixed_of(i, q, #r.line)
+		if f then fixed[i] = f end
+	end
+	local h = rockmech.roadprofile.design(g, {grade = grade, fixed = fixed, smooth = smooth or 6, curve = curve or 3})
+	r.h = {}
+	for i, v in ipairs(h) do r.h[i] = math.floor(v * 100 + 0.5) / 100 end
+end
+-- 路面每一格的高程：key → {h, d2}（離最近的中線點的距離平方）
+local function road_heights(roads)
+	local out = {}
+	for _, r in ipairs(roads) do
+		if r.h then
+			for i, q in ipairs(r.line) do
+				local cx, cz = math.floor(q[1] + 0.5), math.floor(q[2] + 0.5)
+				for dx = -2, 2 do for dz = -2, 2 do
+					local x, z = cx + dx, cz + dz
+					local d2 = (x - q[1]) ^ 2 + (z - q[2]) ^ 2
+					local k = x .. "," .. z
+					local o = out[k]
+					if not o or d2 < o[2] then out[k] = {r.h[i], d2} end
+				end end
+			end
+		end
+	end
+	return out
+end
+
 -- 地塊的四個角（rot：門朝 +z 轉幾個 90°；w 沿路、d 垂直路）
 local function lot_rect(L)
 	local w, d = L.w, L.d
@@ -194,6 +251,7 @@ function V.plan(ground, seed, cx, cz, strike)
 	local s2 = #main
 	for i = 2, #p1 do main[#main + 1] = p1[i] end
 	roads[1] = {points = main, main = true}
+	design_road(roads[1], ground, ROAD_GRADE)
 	-- 橫街：從主街兩端垂直分出去（十字或丁字路口），先直走 CROSS m，再順著地形往外長。
 	-- 一端兩側都有（十字），另一端只有一側（丁字）。主街中段不分岔，街屋才排得整齊
 	local CROSS = 32
@@ -210,7 +268,10 @@ function V.plan(ground, seed, cx, cz, strike)
 			local last = pts[#pts]
 			local tail = grow_road(ground, last[1], last[2], math.atan2(nx, nz), 6 + math.floor(hash(b, 7, seed) * 8), seed, 10 + b, cx, cz)
 			for i = 2, #tail do pts[#pts + 1] = tail[i] end
-			roads[#roads + 1] = {points = pts}
+			local r = {points = pts}
+			local h0 = height_on(roads, ex, ez)          -- 路口接主街的路面
+			design_road(r, ground, ROAD_GRADE, function(i) if i == 1 then return h0 end end)
+			roads[#roads + 1] = r
 		end
 	end
 	-- 地塊
@@ -276,7 +337,8 @@ function V.plan(ground, seed, cx, cz, strike)
 				if free(L) then
 					local r, med = relief(L)
 					local sgx, sgz = cx + sx * along, cz + sz * along
-					if r <= MAX_RELIEF + 1 and math.abs(ground(sgx, sgz) - med) <= 1.5 then
+					local sh = height_on(roads, sgx, sgz)
+					if r <= MAX_RELIEF + 1 and math.abs((sh and sh - 1 or ground(sgx, sgz)) - med) <= 1.5 then
 						L.y = math.floor(med + 0.5)
 						f.cur = f.cur + spec.w + 1
 						return L
@@ -345,9 +407,14 @@ function V.plan(ground, seed, cx, cz, strike)
 			local mx, mz = placed.x + fx * hd, placed.z + fz * hd
 			local seg = {points = {{math.floor(mx - wx * hw + 0.5), math.floor(mz - wz * hw + 0.5)},
 				{math.floor(mx + wx * hw + 0.5), math.floor(mz + wz * hw + 0.5)}}, front = true}
+			-- 門前路跟地塊一樣高；接到路上那一段：一頭是門前、一頭是那條路的路面
+			local ly = placed.y + 1
+			local hr = height_on(roads, placed.rx, placed.rz)
+			design_road(seg, ground, DRIVE_GRADE, function() return ly end, 0, 0)
 			roads[#roads + 1] = seg
 			-- 離路比較遠（第 2、3 輪往外退）：門前路中點拉一段接到路上
 			local link = {points = {{math.floor(mx + 0.5), math.floor(mz + 0.5)}, {placed.rx, placed.rz}}, front = true}
+			design_road(link, ground, DRIVE_GRADE, function(i, q, n) if i == 1 then return ly elseif i == n then return hr end end, 0, 1)
 			roads[#roads + 1] = link
 			for k in pairs(road_cells({seg, link})) do cells[k] = true end
 			placed.rx, placed.rz = nil, nil
@@ -525,15 +592,59 @@ function V.build_ground(plan, done, progress)
 				lotted[x .. "," .. z] = true
 			end end
 		end
-		-- 路
+		-- 路：有縱斷面（新的配置）就照設計高程鋪：路面那格是不滿格的柏油（頂面 = 設計高程），底下用表土填到地面，上面挖掉；
+		-- 舊的配置照舊貼著地面
+		local RH = road_heights(plan.roads)
+		local NL = rockmech.RUBBLE_LEVELS or 8
+		local c_lev = {}
+		for k = 1, NL do c_lev[k] = core.get_content_id(rockmech.asphalt_with_level(k)) end
+		local surf = {}          -- 鋪好的路面高程（路肩用）
 		for k in pairs(cells) do
 			if not lotted[k] then
 				local x, z = k:match("^(%-?%d+),(%-?%d+)$")
 				x, z = tonumber(x), tonumber(z)
 				local t = top_at(x, z)
-				if t then
+				local rh = RH[k]
+				if t and rh and area:contains(x, math.ceil(rh[1]) + 4, z) and area:contains(x, math.ceil(rh[1]) - 16, z) then
+					local S = rh[1]
+					local yb = math.ceil(S) - 1
+					local lv = math.floor((S - yb) * NL + 0.5)
+					if lv <= 0 then yb, lv = yb - 1, NL end
+					for y = t + 1, yb - 1 do data[area:index(x, y, z)] = c_soil end      -- 填
+					for y = yb + 1, math.max(t, yb) do data[area:index(x, y, z)] = c_air end      -- 挖
+					data[area:index(x, yb, z)] = c_lev[lv]
+					clear_above(x, yb, z, 4)
+					surf[k] = S
+				elseif t then
 					data[area:index(x, t, z)] = c_road
 					clear_above(x, t, z, 4)
+				end
+			end
+		end
+		-- 路肩：路邊 3 m 內（不是路、不是地塊）的地面限制在 路面 ± 離路邊的距離（1:1 邊坡），高的削掉、低的用表土填
+		local side = {}
+		for k, S in pairs(surf) do
+			local x, z = k:match("^(%-?%d+),(%-?%d+)$")
+			x, z = tonumber(x), tonumber(z)
+			for dx = -3, 3 do for dz = -3, 3 do
+				local q = (x + dx) .. "," .. (z + dz)
+				if not cells[q] and not lotted[q] then
+					local d = math.sqrt(dx * dx + dz * dz)
+					local o = side[q]
+					if d <= 3.2 and (not o or d < o[2]) then side[q] = {S, d, x + dx, z + dz} end
+				end
+			end end
+		end
+		for _, o in pairs(side) do
+			local S, d, x, z = o[1], o[2], o[3], o[4]
+			local t = area:contains(x, pmin.y, z) and top_at(x, z)
+			if t then
+				local hi, lo = math.floor(S + d), math.ceil(S - d)       -- 地面頂面的上下限（取整往緩的那邊）
+				if t + 1 > hi and area:contains(x, hi - 1, z) then
+					for y = hi, math.min(t + 1, pmax.y) do data[area:index(x, y, z)] = c_air end      -- 連上面的草
+					data[area:index(x, hi - 1, z)] = c_soil
+				elseif t + 1 < lo and area:contains(x, lo - 1, z) then
+					for y = t + 1, lo - 1 do data[area:index(x, y, z)] = c_soil end
 				end
 			end
 		end
@@ -556,7 +667,7 @@ function V.build_ground(plan, done, progress)
 					local u = tops[q] or (lotted[q] and nil)
 					if u then hi, lo = math.max(hi, u), math.min(lo, u); n = n + 1 end
 				end
-				if t and n == 4 then
+				if t and n == 4 and not surf[k] then
 					local road = cells[k]
 					if t > hi then
 						data[area:index(x, t, z)] = c_air
@@ -600,6 +711,11 @@ function rockmech.village_lot(kind, n)
 			if k == (n or 1) then return L end
 		end
 	end
+end
+-- 小鎮道路在 (x, z) 的路面高程（最近的中線點，3 m 內；舊的配置沒有縱斷面 → nil）：往電廠、相連地圖的路從這裡接
+function V.road_height(x, z)
+	local P = V.get()
+	return P and height_on(P.roads, x, z) or nil
 end
 -- (x, z) 在不在村莊的地塊或道路上（保護、爆炸不炸村莊建築用）
 function V.in_village(x, z, margin)
