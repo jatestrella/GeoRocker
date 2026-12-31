@@ -21,6 +21,7 @@ local collapse = rockmech.collapse
 local def = {desc = S("Bulldozer"), short = S("Dozer"), color = "#e8c828", cap = 0, speed = 2.5,
 	half = 1.5, lat = {-1, 0, 1}, eye_up = 1.65, eye_fwd = 0.15, mirror = {x = 1.0, y = 1.4, z = -0.2},
 	seat = {x = 0, y = 0.0, z = -1.0},        -- 駕駛艙中間
+	cab_eye = {x = 0, y = 1.0, z = -0.5},     -- 駕駛的眼睛：駕駛艙中間、擋風玻璃後 40 cm
 	tilt = {front = 1.3, rear = -2.1, side_z = -0.4, side_x = 1.1}, max_grade = math.rad(30),   -- 履帶推土機
 	exhaust = {x = 0.5, y = 1.1, z = 1.0},   -- 排氣管口（排煙，vehicles.lua 的 V.exhaust）
 	stepheight = 0.3,   -- 放鏟時只壓得過很薄的碎石（要推走，不是爬過去）

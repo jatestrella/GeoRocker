@@ -30,6 +30,7 @@ local function carrier(def, extra_parts, opts)
 	def.tail_lat, def.tail_dy = {-1.1, 0, 1.1}, {1.2, 2.2}
 	def.eye_up, def.eye_fwd = 1.6, 0.8
 	def.mirror = {x = 1.35, y = 1.3, z = 0.4}
+	def.cab_eye = {x = -0.55, y = 0.9, z = 0.15}     -- 駕駛的眼睛：駕駛室裡、擋風玻璃後 45 cm
 	def.rearcam = {x = 0, y = 1.2, z = -9.7}
 	def.tilt = {front = 0.4, rear = -7.0, side_z = -3.3, side_x = 1.15}
 	def.max_grade = math.rad(15)

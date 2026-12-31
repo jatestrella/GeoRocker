@@ -16,6 +16,7 @@ local def = {desc = S("Core drill rig"), short = S("Core rig"), color = "#e8e8e0
 	half = 1.5, rear = 3.0, lat = {-1, 0, 1}, eye_up = 1.75, eye_fwd = 0.9, eye_side = -0.5,
 	tail_lat = {-1.1, 0, 1.1}, tail_dy = {1.2, 2.2},
 	mirror = {x = 1.35, y = 1.4, z = 0.6},
+	cab_eye = {x = -0.5, y = 0.85, z = 0.45},     -- 駕駛的眼睛：駕駛室裡、擋風玻璃後 45 cm
 	tilt = {front = 1.3, rear = -2.6, side_z = -0.6, side_x = 1.1}, max_grade = math.rad(20),
 	cam = {o = {x = 2.6, y = 1.8, z = 5.2}, target = MAST_FOOT, mark = MAST_FOOT,
 		hfov = math.rad(75), vfov = math.rad(46), w = 56, h = 31},

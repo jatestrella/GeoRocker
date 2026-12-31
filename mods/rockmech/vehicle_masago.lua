@@ -38,6 +38,7 @@ local def = {desc = S("Diaphragm wall grab"), short = S("Diaphragm wall grab"), 
 	half = 1.5, rear = 2.4, lat = {-1, 0, 1}, eye_up = 1.75, eye_fwd = 0.6, eye_side = -0.3,
 	tail_lat = {-1.1, 0, 1.1}, tail_dy = {1.2, 2.2},
 	mirror = {x = 1.35, y = 1.4, z = 0.6},
+	cab_eye = {x = -0.45, y = 0.85, z = 0.5}, cab_swing = true,     -- 駕駛的眼睛：駕駛室裡（上部結構座標，跟著迴轉）
 	tilt = {front = 1.3, rear = -2.0, side_z = -0.6, side_x = 1.1}, max_grade = math.rad(15),
 	item_desc = S("Right-click to get in; look around to slew; E grabs a bite 3 m long, 1 m thick and 2 m deep where you point, Space dumps it where you point")}
 do   -- 圖示：履帶、車身、駕駛室、斜吊桿、吊索、抓斗
@@ -213,6 +214,7 @@ local function aim(self, d, with_trucks)
 	local pr = d.get_properties and d:get_properties()
 	local eh = pr and pr.eye_height or V.EYE_HEIGHT
 	local eye = {x = pos.x + fx * def.eye_fwd + fz * side, y = pos.y + eh + def.eye_up - V.EYE_HEIGHT, z = pos.z + fz * def.eye_fwd - fx * side}
+	if def.cab_eye then eye = V.cab_eye_world(self, def) end    -- 坐在駕駛室裡（跟著上部結構轉）
 	local reach = AIM_REACH
 	if self.chase and self.chase:get_pos() then
 		eye = V.chase_eye(self, d)

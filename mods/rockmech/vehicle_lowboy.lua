@@ -375,6 +375,7 @@ do
 		tire = 1.0, max_grade = math.rad(15), turn_radius = 6,
 		half = 1.5, top = 1.4, lat = {-1, 0, 1}, eye_up = 1.5, eye_fwd = 0.9, rear = 12.5,
 		mirror = {x = 1.35, y = 1.2, z = 0.6}, rearcam = {x = 0, y = 1.0, z = -12.7},
+		cab_eye = {x = -0.55, y = 0.8, z = 0.15},     -- 駕駛的眼睛：駕駛室裡、擋風玻璃後 40 cm
 		tilt = {front = 0.9, rear = -11.5, side_z = -5.5, side_x = 1.1},
 		tail_lat = {-1.3, 0, 1.3}, tail_dy = {0.6},
 		item_desc = S("Right-click to get in; E loads / unloads a vehicle")}
@@ -430,6 +431,7 @@ do
 		tire = 1.0, max_grade = math.rad(12), turn_radius = 7,
 		half = 1.5, top = 1.8, lat = {-1, 0, 1}, eye_up = 1.9, eye_fwd = 0.9, rear = 15.5,
 		mirror = {x = 1.45, y = 1.5, z = 0.6}, rearcam = {x = 0, y = 1.4, z = -15.7},
+		cab_eye = {x = -0.6, y = 1.25, z = 0.1},     -- 駕駛的眼睛：駕駛室裡、擋風玻璃後 45 cm
 		tilt = {front = 0.9, rear = -14.5, side_z = -6.0, side_x = 1.6},
 		tail_lat = {-1.8, 0, 1.8}, tail_dy = {0.6},
 		item_desc = S("Right-click to get in; E loads / unloads a vehicle")}

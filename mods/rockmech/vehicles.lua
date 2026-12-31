@@ -195,8 +195,21 @@ local function cam_offset(t, rel, eh)
 	return {x = (t.x * c + t.z * sn) * 10, y = (t.y - (eh or SIT_EYE)) * 10, z = (-t.x * sn + t.z * c) * 10}
 end
 V.cam_offset = cam_offset
-local function eye_offset(def)
-	if def.cab_eye then return cam_offset(def.cab_eye) end
+-- def.cab_swing：駕駛室在會迴轉的上部結構上（挖土機、抓斗），cab_eye 是上部結構座標，照 self.swing 轉回車身座標
+local function cab_now(self, def)
+	if def.cab_swing then return V.h2v(def.cab_eye, self and self.swing or 0) end
+	return def.cab_eye
+end
+V.cab_now = cab_now
+-- 駕駛眼睛的世界座標（瞄準用：從這裡沿視線打射線）
+function V.cab_eye_world(self, def)
+	local pos, yaw = self.object:get_pos(), self.object:get_yaw()
+	local t = cab_now(self, def)
+	local c, sn = math.cos(yaw), math.sin(yaw)
+	return {x = pos.x + t.x * c - t.z * sn, y = pos.y + t.y, z = pos.z + t.x * sn + t.z * c}
+end
+local function eye_offset(def, self)
+	if def.cab_eye then return cam_offset(cab_now(self, def)) end
 	local s = seat_of(def)
 	return {x = ((def.eye_side or 0) - s.x) * 10, y = (def.eye_up - EYE_HEIGHT - s.y) * 10, z = (def.eye_fwd - s.z) * 10}
 end
@@ -217,17 +230,23 @@ function V.cam_follow(self, def, yaw)
 	if not def.cab_eye then return end
 	self.cam_last = self.cam_last or {}
 	local function upd(p, t)
-		if V.client_follows(p) then return end
 		local name = p:get_player_name()
-		local o = cam_offset(t, p:get_look_horizontal() - yaw, p:get_properties().eye_height)
+		local o, th
+		if V.client_follows(p) then
+			-- 自己的引擎每一格自己轉，位移是車身座標：只有上部結構迴轉（cab_swing）時要重送
+			if not def.cab_swing then return end
+			o, th = cam_offset(t), 0.05
+		else
+			o, th = cam_offset(t, p:get_look_horizontal() - yaw, p:get_properties().eye_height), 0.2
+		end
 		local l = self.cam_last[name]
-		if not l or math.abs(l.x - o.x) + math.abs(l.y - o.y) + math.abs(l.z - o.z) > 0.2 then
-			p:set_eye_offset(o, {x = 0, y = 15, z = -5})
+		if not l or math.abs(l.x - o.x) + math.abs(l.y - o.y) + math.abs(l.z - o.z) > th then
+			p:set_eye_offset(o, V.third_off(p, def))
 			self.cam_last[name] = o
 		end
 	end
 	local d = self.driver and not self.chase and core.get_player_by_name(self.driver)
-	if d and d:get_attach() == self.object then upd(d, def.cab_eye) end
+	if d and d:get_attach() == self.object then upd(d, cab_now(self, def)) end
 	for name, i in pairs(self.pass or {}) do
 		local p = core.get_player_by_name(name)
 		local s = def.passengers and def.passengers[i]
@@ -838,11 +857,7 @@ function V.aim_node(self, d, def, reach)
 	local pr = d.get_properties and d:get_properties()
 	local eh = pr and pr.eye_height or EYE_HEIGHT
 	local eye = {x = pos.x + fx * def.eye_fwd + fz * side, y = pos.y + eh + def.eye_up - EYE_HEIGHT, z = pos.z + fz * def.eye_fwd - fx * side}
-	if def.cab_eye then
-		local yaw = self.object:get_yaw()
-		local c, sn = math.cos(yaw), math.sin(yaw)
-		eye = {x = pos.x + def.cab_eye.x * c - def.cab_eye.z * sn, y = pos.y + def.cab_eye.y, z = pos.z + def.cab_eye.x * sn + def.cab_eye.z * c}
-	end
+	if def.cab_eye then eye = V.cab_eye_world(self, def) end
 	if self.chase and self.chase:get_pos() then
 		eye = V.chase_eye(self, d)
 		reach = reach + 12
@@ -1720,7 +1735,7 @@ function V.seat_driver(self, player)
 	local def = TYPES[self.vkind]
 	player:set_detach()             -- 換掛載的對象要先拆下來，客戶端才會更新位置
 	player:set_attach(self.object, "", seat_pos(def), {x = 0, y = 0, z = 0})
-	player:set_eye_offset(eye_offset(def), V.third_off(player, def))
+	player:set_eye_offset(eye_offset(def, self), V.third_off(player, def))
 	self.cam_last = nil
 	player:set_camera({mode = "first"})
 	set_seated(player, true)
@@ -1737,7 +1752,7 @@ function V.board_driver(self, player)
 		player:set_attach(self.object, "", seat_pos(def), {x = 0, y = 0, z = 0})
 		player:set_look_horizontal(self.object:get_yaw())
 	end
-	player:set_eye_offset(eye_offset(def), V.third_off(player, def))
+	player:set_eye_offset(eye_offset(def, self), V.third_off(player, def))
 	self.cam_last = nil
 	player:set_camera({mode = "first"})
 	set_seated(player, true, def.pushed and "stand")
@@ -1871,6 +1886,7 @@ local function get_off(self)
 	self.driver = nil
 	hud_clear(self, nil)
 end
+V.get_off = get_off
 
 -- 切換追蹤相機（on = true：駕駛掛到車子後上方的點上；false：回到駕駛座第一人稱）。Z 鍵、預拌車的瞄準模式用
 function V.set_chase(self, d, on)
@@ -1880,7 +1896,7 @@ function V.set_chase(self, d, on)
 		drop_chase(self)
 		d:set_detach()
 		d:set_attach(self.object, "", seat_pos(def), {x = 0, y = 0, z = 0})
-		d:set_eye_offset(eye_offset(def), V.third_off(d, def))
+		d:set_eye_offset(eye_offset(def, self), V.third_off(d, def))
 		self.cam_last = nil
 	else
 		d:set_look_vertical(0.35)          -- 環繞相機從斜後上方看
@@ -2067,7 +2083,7 @@ function V.register(kind, def)
 				clicker:set_attach(self.object, "", seat_pos(def), {x = 0, y = 0, z = 0})
 			end
 			-- 第三人稱：盡量抬高（上限 y 1.5 m、前後 ±0.5 m），從後上方看得到駕駛艙與手臂
-			clicker:set_eye_offset(eye_offset(def), V.third_off(clicker, def))
+			clicker:set_eye_offset(eye_offset(def, self), V.third_off(clicker, def))
 			self.cam_last = nil
 			clicker:set_camera({mode = "first"})
 			set_seated(clicker, true, def.pushed and "stand")

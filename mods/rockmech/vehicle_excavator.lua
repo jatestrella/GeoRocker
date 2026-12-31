@@ -519,6 +519,7 @@ local function excavator(kind, P)
 		local pr = d.get_properties and d:get_properties()
 		local eh = pr and pr.eye_height or V.EYE_HEIGHT
 		local eye = {x = pos.x + fx * def.eye_fwd + fz * side, y = pos.y + eh + def.eye_up - V.EYE_HEIGHT, z = pos.z + fz * def.eye_fwd - fx * side}
+		if def.cab_eye then eye = V.cab_eye_world(self, def) end    -- 坐在駕駛室裡（跟著上部結構轉）
 		local reach = P.dig_reach
 		if self.chase and self.chase:get_pos() then
 			eye = V.chase_eye(self, d)
@@ -1126,6 +1127,7 @@ do
 	local def = {desc = S("Excavator"), color = "#e0a020", cap = 4 * NLEV, speed = 1.4,
 		half = 1.5, lat = {-1, 0, 1}, eye_up = 1.65, eye_fwd = 0.6, mirror = {x = 1.15, y = 1.3, z = 0.4},
 		seat = {x = -0.3, y = 0.0, z = -0.2},     -- 駕駛室偏左（駕駛室靠近迴轉軸，上部結構轉了也差不多在裡面）
+		cab_eye = {x = -0.3, y = 1.0, z = 0.1}, cab_swing = true,     -- 駕駛的眼睛：駕駛室裡（上部結構座標，跟著迴轉）
 		tilt = {front = 1.3, rear = -1.3, side_z = 0, side_x = 1.25}, max_grade = math.rad(35),   -- 履帶挖土機約 70%
 		item_desc = S("Right-click to get in; E digs, Space dumps")}
 	def.inv_image = excavator_icon(def.color, false)
@@ -1163,6 +1165,7 @@ do
 	local def = {desc = S("Mining excavator"), color = "#e8a818", cap = 12 * NLEV, speed = 1.0,
 		half = 3.5, lat = {-3, -2, -1, 0, 1, 2, 3}, eye_up = 2.85, eye_fwd = 2.4, eye_side = -1.6,
 		mirror = {x = 2.8, y = 2.4, z = 1.6},
+		cab_eye = {x = -1.6, y = 2.2, z = 1.85}, cab_swing = true,    -- 駕駛的眼睛：左前方駕駛室裡（上部結構座標）
 		tilt = {front = 3.0, rear = -3.0, side_z = 0, side_x = 2.6}, max_grade = math.rad(35),
 		item_desc = S("Right-click to get in; E digs, Space dumps")}
 	def.inv_image = excavator_icon(def.color, true)

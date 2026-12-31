@@ -30,6 +30,7 @@ local LAT = {-2, -1, 0, 1, 2}
 local def = {desc = S("Surface miner"), short = S("Miner"), color = "#e8e4d8", cap = CAP, speed = 1.4,
 	half = 2.5, top = 1.5, rear = 4.5, lat = LAT, eye_up = 1.9, eye_fwd = 1.6, eye_side = -1.0,
 	mirror = {x = 1.6, y = 1.6, z = 1.0},
+	cab_eye = {x = -1.6, y = 1.4, z = 2.05},     -- 駕駛的眼睛：左前方駕駛室裡、擋風玻璃後 45 cm
 	tilt = {front = 2.0, rear = -4.0, side_z = -1.0, side_x = 1.8}, max_grade = math.rad(20),
 	stepheight = 1.1,
 	exhaust = {x = 1.2, y = 2.05, z = -3.6},   -- 排氣管口（排煙）

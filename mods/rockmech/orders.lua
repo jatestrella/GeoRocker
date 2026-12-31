@@ -115,6 +115,7 @@ do
 		top_speed = 0, accel = 0, tire = 1.0, no_ahs = true,
 		half = 1.5, lat = {-1, 0, 1}, eye_up = 1.9, eye_fwd = 1.6, eye_side = -0.55, rear = 5.5, mirror = {x = 1.35, y = 1.3, z = 1.2},
 		seat = {x = -0.55, y = 0.1, z = 0.6}, tilt = {front = 0.5, rear = -3.8, side_z = -1.6, side_x = 1.1},
+		cab_eye = {x = -0.55, y = 1.05, z = 0.9},     -- 駕駛的眼睛：駕駛室裡、擋風玻璃後 60 cm
 		max_grade = math.rad(17), item_desc = ""}
 	local r = {}
 	r[#r + 1] = {2, 12, 19, 10, bedc}; r[#r + 1] = {22, 11, 8, 12, c}; r[#r + 1] = {24, 13, 5, 5, "#9fd0ff"}

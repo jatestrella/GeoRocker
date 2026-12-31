@@ -672,6 +672,7 @@ do
 	local def = {desc = S("Aerial work platform"), short = S("Aerial platform"), color = "#e8e8e0", cap = 0, speed = 4.0,
 		top_speed = 11, accel = 1.5, tire = 1.0,
 		half = 1.5, rear = 5.5, lat = {-1, 0, 1}, eye_up = 1.55, eye_fwd = 1.35,
+		cab_eye = {x = -0.55, y = 1.05, z = 0.9},     -- 駕駛的眼睛：駕駛室裡、擋風玻璃後 60 cm
 		tail_lat = {-1.1, 0, 1.1}, tail_dy = {1.2, 2.2},
 		tilt = {front = 0.5, rear = -3.8, side_z = -1.6, side_x = 1.1}, max_grade = math.rad(17),
 		item_desc = S("Right-click to get in; E outriggers, Space to the basket")}
@@ -693,6 +694,7 @@ do
 	local def = {desc = S("Crane"), short = S("Crane"), color = "#e8b020", cap = 0, speed = 3.0,
 		top_speed = 9, accel = 1.2, tire = 1.0,
 		half = 1.5, rear = 5.5, lat = {-1, 0, 1}, eye_up = 1.55, eye_fwd = 1.35,
+		cab_eye = {x = -0.55, y = 1.05, z = 0.9},     -- 駕駛的眼睛：駕駛室裡、擋風玻璃後 60 cm
 		tail_lat = {-1.1, 0, 1.1}, tail_dy = {1.2, 2.2},
 		tilt = {front = 0.5, rear = -3.8, side_z = -1.6, side_x = 1.1}, max_grade = math.rad(15),
 		item_desc = S("Right-click to get in; E outriggers, Space to the basket")}

@@ -20,6 +20,7 @@ local def = {desc = S("Surface drill rig"), color = "#d8b020", cap = 0, speed = 
 	half = 1.5, rear = 3.0, lat = {-1, 0, 1}, eye_up = 1.75, eye_fwd = 0.9, eye_side = -0.5,
 	tail_lat = {-1.1, 0, 1.1}, tail_dy = {1.2, 2.2},
 	mirror = {x = 1.35, y = 1.4, z = 0.6},
+	cab_eye = {x = -0.5, y = 0.85, z = 0.45},     -- 駕駛的眼睛：駕駛室裡、擋風玻璃後 45 cm
 	tilt = {front = 1.3, rear = -2.6, side_z = -0.6, side_x = 1.1}, max_grade = math.rad(20),
 	-- 鑽孔攝影機（駕駛艙上方中央的小畫面；駕駛座看不到孔位）：從桅桿右前方約 3 m 高往下看桅桿腳，
 	-- 看得到孔位（畫面中央）和周圍的台階邊、已經鑽好的孔（色點）；鏡頭被岩石擋住就自動拉近
