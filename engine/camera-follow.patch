@@ -1,5 +1,5 @@
 diff --git a/src/client/camera.cpp b/src/client/camera.cpp
-index 8f5936a..8b52108 100644
+index 8f5936a..5ffbd97 100644
 --- a/src/client/camera.cpp
 +++ b/src/client/camera.cpp
 @@ -321,6 +321,11 @@ void Camera::update(LocalPlayer* player, f32 frametime, f32 tool_reload_ratio)
@@ -26,7 +26,7 @@ index 8f5936a..8b52108 100644
 +			// given in the vehicle's frame (as if looking straight ahead). Turn it by the angle
 +			// between the look and the vehicle as drawn this frame, so the eye stays put in the cab.
 +			if (gr_root && player->eye_offset_third == v3f(10, -10, 5)) {
-+				f32 rel = (yaw - 90.0f - gr_root->getVisualYaw()) * core::DEGTORAD;
++				f32 rel = (yaw - gr_root->getVisualYaw()) * core::DEGTORAD;
 +				f32 c = std::cos(rel), sn = std::sin(rel);
 +				o = v3f(o.X * c + o.Z * sn, o.Y, -o.X * sn + o.Z * c);
 +			}
