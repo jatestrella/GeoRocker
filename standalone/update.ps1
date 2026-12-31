@@ -5,7 +5,8 @@
 #   powershell -NoProfile -ExecutionPolicy Bypass -File games\georocker\standalone\update.ps1 -Root <package root>
 #
 # Reads <Root>\update.txt (branch = release, class = 0, dev = 0, installed = <commit sha>), asks GitHub for the newest commit
-# of that branch, and if it is new downloads only the game (a few MB), never the engine.
+# of that branch, and if it is new downloads only the game (a few MB).
+# Then update_engine.ps1 (from the new game folder) updates bin\ if the package has the GeoRocker engine.
 # Keeps worlds\ (saves) and minetest.conf (settings). The old game folder is kept as games\georocker_backup.
 # Lives inside the game folder, so the updater updates itself too.
 # Version number: game.conf `version = x.y.z` (bumped on every release); shown before and after the update.
@@ -28,6 +29,15 @@ $set = @{ branch = "release"; class = "0"; dev = "0"; installed = "" }
 if (Test-Path $conf) {
 	foreach ($l in Get-Content $conf) {
 		if ($l -match '^\s*([a-z]+)\s*=\s*(.*?)\s*$') { $set[$matches[1]] = $matches[2] }
+	}
+}
+# Engine step: the copy in the (new) game folder; its failure never undoes the game update
+function Update-Engine {
+	$ue = Join-Path $game "standalone\update_engine.ps1"
+	if (-not (Test-Path $ue)) { return }
+	try { & $ue -Root $Root | Out-Host } catch {
+		Say (T '\u5f15\u64ce\u66f4\u65b0\u5931\u6557') "Red"
+		Say $_.Exception.Message "DarkGray"
 	}
 }
 function Save-Conf {
@@ -77,7 +87,9 @@ try {
 } catch { $new = "" }
 Say ((T '\u76ee\u524d\u7248\u672c\uff1a') + (Label $cur $set.installed ""))
 if ($sha -and $sha -eq $set.installed -and (Test-Path (Join-Path $game "game.conf"))) {
-	Say ((T '\u5df2\u7d93\u662f\u6700\u65b0\u7248\u4e86') + "  " + (Label $new $sha $when)) "Green"; exit 0
+	Say ((T '\u5df2\u7d93\u662f\u6700\u65b0\u7248\u4e86') + "  " + (Label $new $sha $when)) "Green"
+	Update-Engine
+	exit 0
 }
 Say ((T '\u6700\u65b0\u7248\u672c\uff1a') + (Label $new $sha $when))
 
@@ -141,4 +153,5 @@ Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
 $got = Version-Of ([System.IO.File]::ReadAllText((Join-Path $game "game.conf")))
 Say ((T '\u66f4\u65b0\u5b8c\u6210\uff01\u73fe\u5728\u662f ') + (Label $got $sha $when)) "Green"
 Say (T '\u5b58\u6a94\u548c\u8a2d\u5b9a\u90fd\u6c92\u6709\u52d5\u3002') "Green"
+Update-Engine
 exit 0

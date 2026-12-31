@@ -31,3 +31,18 @@ cmake --build ..\luanti-build --config Release --parallel
 
 `/utf-8` 一定要加：繁體中文 Windows 的編譯器預設用 Big5 讀原始碼，會編不過。
 編好的 `bin\Release\luanti.exe` 連同同一個資料夾的 DLL 一起換掉 Luanti 的 `bin`。
+
+## 發佈給玩家（一鍵更新）
+
+編好、測好之後，把 `bin` 複製到 `bin_georocker`，再跑：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File games\georocker\engine\publish.ps1
+```
+
+它把 `bin_georocker` 放到 repo 的 `engine` 分支（`win64\`，加上清單 `win64\engine.txt`：每個檔案的大小與 SHA-256），
+commit、push。檔案沒變就什麼都不做。`engine` 分支跟 main 沒有共同歷史；伺服器只抓自己的分支，不會下載引擎。
+
+玩家按「更新遊戲」時，`standalone\update.ps1` 先更新遊戲，再跑新遊戲資料夾裡的 `standalone\update_engine.ps1`：
+只有 `luanti.exe` 帶 `-georocker` 版本字串的包（用自己的引擎打包）才會更新引擎；照清單比對雜湊，只下載變了的檔案
+（通常只有 `luanti.exe`），下載完核對大小與雜湊才換，換掉的舊檔留在 `bin_backup\`。
