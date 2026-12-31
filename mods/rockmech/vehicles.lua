@@ -2009,7 +2009,7 @@ function V.register(kind, def)
 					return
 				end
 			end
-			-- 站在車的哪一邊（車身座標 x：左駕，駕駛座在左邊）
+			-- 哪一邊上車都可以：第一個上車的人開車，之後上車的人當乘客（優先坐站的那一側的空位）
 			local side = 0
 			do
 				local lp = V.to_local(self, clicker:get_pos())
@@ -2051,8 +2051,6 @@ function V.register(kind, def)
 			local cp, vp = clicker:get_pos(), self.object:get_pos()
 			if math.sqrt((cp.x - vp.x) ^ 2 + (cp.z - vp.z) ^ 2) > math.max(def.half, def.rear or 0) + BOARD_REACH then return end
 			if rockmech.career_load and rockmech.career_load(clicker, self, def) then return end
-			-- 從右邊（副駕駛那一側）上車：當乘客，不開車
-			if def.passengers and side > 0 then board_passenger(); return end
 			-- 從別台車直接換過來：先把原本那台的駕駛清掉（否則兩台都聽這個玩家的）
 			local parent = clicker:get_attach()
 			local pe = parent and parent:get_luaentity()
