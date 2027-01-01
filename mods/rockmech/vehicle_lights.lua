@@ -79,10 +79,12 @@ local function clear(uid, keep)
 end
 -- 聚光燈（GeoRocker 引擎）
 local LAMP = "rockmech:headlamp"
+-- 一定要 is_visible = true：看不見的物件引擎不建場景節點（content_cao.cpp 的 addToScene），讀不到位置和方向，燈就被略過。
+-- 改用全透明的貼圖、縮到極小，一樣看不到
 core.register_entity(LAMP, {
 	initial_properties = {
 		visual = "sprite", textures = {"blank.png"}, visual_size = {x = 0.01, y = 0.01},
-		physical = false, pointable = false, static_save = false, is_visible = false,
+		physical = false, pointable = false, static_save = false, is_visible = true,
 		collisionbox = {0, 0, 0, 0, 0, 0}, selectionbox = {0, 0, 0, 0, 0, 0},
 	},
 	on_step = function(self)
