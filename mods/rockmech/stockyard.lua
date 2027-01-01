@@ -697,7 +697,8 @@ end)
 --   場地整平成碎石地（不是碎石，不會被收走），四周小木樁拉繩子圍起來，靠路那一邊留 GATE 格的入口。
 --   碎石、太空包放進範圍裡，煤量 SETTLE 秒沒再增加（還在卸貨就等一下），他就把含煤的全部收走，
 --   照行情價付錢（市價 × rockmech_stockyard_ref，跟煤商一樣，不能自己訂價）給附近的玩家。純廢石不收，留著。
---   阿伯在：白天（07:00–20:00）而且有人在 NEAR m 內；晚上收工回家，棚子還在。
+--   白天（07:00–20:00）就收，人不在附近也照收（放了礦就走的人很多）；錢給最後一個到過附近（NEAR m）的玩家。
+--   晚上收工回家，棚子還在，晚上放的礦隔天 07:00 收。阿伯的人物只在白天、有人在 NEAR m 內時站在棚子下（畫面而已）。
 --   跟玩家自己劃的堆置處分開（一個帳戶一處照舊）：自己劃的可以在礦坑旁、自己訂價、範圍大，但要等煤商開車來。
 -- 棚子等小鎮整地完（village_ground）才蓋，只蓋一次（mod storage fixedyard）。
 ---------------------------------------------------------------------------
@@ -941,23 +942,32 @@ if FY and cfg.solo then
 		end
 	end
 	local seen, seen_t = nil, 0
+	local last_name          -- 最後一個到過棚子附近的玩家（錢給他）
 	local ft = 0
 	core.register_globalstep(function(dtime)
 		ft = ft + dtime
 		if ft < 1 then return end
 		ft = 0
 		if not (fy and fy.built) then return end
-		local pl = nearest_player({x = fy.npc.x, y = fy.npc.y, z = fy.npc.z})
-		local open = pl ~= nil and daytime()
-		set_man(open)
-		if not open then seen = nil; return end
+		local near = nearest_player({x = fy.npc.x, y = fy.npc.y, z = fy.npc.z})
+		if near then last_name = near:get_player_name() end
+		local day = daytime()
+		set_man(near ~= nil and day)
+		if not day then seen = nil; return end
+		-- 收錢的人：最後到過附近的玩家；還在線上才算，不然給線上的第一位（單機就是自己）
+		local pname = last_name and core.get_player_by_name(last_name) and last_name
+		if not pname then
+			local list = core.get_connected_players()
+			pname = list[1] and list[1]:get_player_name() or (near and near:get_player_name())
+		end
+		if not pname then seen = nil; return end
 		local _, _, coal = stats(fy)
 		local now = core.get_gametime()
 		if coal < 0.05 then seen = nil; return end
 		if not seen or math.abs(coal - seen) > 0.01 then seen, seen_t = coal, now; return end
 		if now - seen_t < SETTLE then return end
 		seen = nil
-		local acc = rockmech.account_of(pl:get_player_name())
+		local acc = rockmech.account_of(pname)
 		local ore = ore_of(fy)
 		local ask = math.floor(rockmech.ore_price(ore) * cfg.stockyard_ref + 0.5)
 		local got, pure = take(fy, math.huge)
