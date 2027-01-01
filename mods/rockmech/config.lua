@@ -457,6 +457,7 @@ config.jointtex_defaults = {
 	style = "plane",          -- plane：真實平面跡線（斜線）；edges：沿方塊邊緣＋節理面上色；
 	                          -- mesh：不用方塊變體，跡線以區塊網格疊在岩面上（組數不限；jointmesh.lua）
 	mesh_range = 3,           -- mesh：玩家周圍幾個區塊（16 m）內顯示
+	mesh_range_engine = 5,    -- mesh：玩家都用 GeoRocker 引擎（等級 2，網格直接放在實體屬性、不寫檔）時顯示幾個區塊
 	mesh_width = 0.06,        -- mesh：跡線寬度 (m)
 	mesh_overlay = false,     -- plane、q5e 模式下另外疊一層紅色網格跡線（檢查用：真實位置）
 	                          -- q5e：跡線量化到每邊 q_div + 1 個點（角 + 等分點），每格一個實體疊線段貼圖（組數不限、沒有動態網格）
@@ -505,6 +506,7 @@ config.fem_defaults = {
 	soil_c_res = 0.5,         -- 應變軟化：土降伏後凝聚力剩幾成（膠結破壞；φ 不變）。降伏又有一面臨空的土格會剝落變鬆土
 	active_range = 64,        -- 離所有玩家超過此距離 (m) 的應力解與連鎖崩落先暫停，玩家回來才接著算（0 = 不限）
 	tol = 0.001,              -- 共軛梯度法的相對殘差
+	native = true,            -- GeoRocker 引擎有內建的共軛梯度（core.georocker_pcg，多執行緒）就用它；false = 一律用 Lua（對答案用）
 	max_iter = 1500,          -- 最多迭代幾輪
 }
 

@@ -5,7 +5,12 @@ GeoRocker 用的引擎是 Luanti 5.15.1 加上這個資料夾裡的補丁。Luan
 
 ## 補丁
 
-- `camera-follow.patch`：掛在物件上的玩家（開車），客戶端每一格畫面照掛載對象實際顯示的方向轉相機，
+- `georocker.patch`（全部的修改）。版本字串是 `-georocker2`，數字是功能等級（`rockmech.engine_level`，mods/rockmech/init.lua），
+  伺服器依等級決定用不用下面的功能；原版 Luanti 和舊版引擎照舊走 Lua 的做法。
+
+**等級 1：相機**
+
+- 掛在物件上的玩家（開車），客戶端每一格畫面照掛載對象實際顯示的方向轉相機，
   開車轉彎時視角完全滑順。版本字串加 `-georocker`，伺服器（mods/rockmech/vehicles.lua 的 `V.client_follows`）
   看到就不再從伺服器轉視角；原版 Luanti 照舊由伺服器轉。
   同一個補丁也做環繞相機（camera.cpp）：玩家掛在 infotext 是 `georocker_orbit=<半徑>` 的物件上時，
@@ -15,22 +20,35 @@ GeoRocker 用的引擎是 Luanti 5.15.1 加上這個資料夾裡的補丁。Luan
   駕駛室視角：第三人稱位移是 (10, -10, 5) 時（坐在車上強制第一人稱，用不到），第一人稱位移當成車身座標，
   每一格照「視線 − 這一格畫出來的車頭」的夾角轉，眼睛固定在駕駛室裡（mods/rockmech/vehicles.lua 的 `V.third_off`）。
 
+**等級 2：效能與車燈**
+
+- 內嵌網格（client.cpp 的 `Client::getMesh`）：實體的 `mesh` 屬性是 `grobj:` + base64(zlib(OBJ 文字)) 時，直接從字串組網格，
+  不找媒體檔。節理跡線（mods/rockmech/jointmesh.lua 的 mesh 模式）每個 16³ 區塊一個網格，不再寫檔、不用動態媒體，
+  顯示範圍 `rockmech_jointtex_mesh_range_engine`（預設 5 個區塊）。字串上限 65535 位元組，Lua 端超過 60000 就照舊寫檔。
+- 車燈聚光燈（game.cpp 的 `gr_update_headlights`、`client/shaders/nodes_shader`、`object_shader` 的 `grHeadlights`）：
+  infotext 是 `georocker_light=<距離 m>,<半角 °>` 的物件（mods/rockmech/vehicle_lights.lua 掛在車頭的看不見的實體）
+  是一盞往物件 +Z 方向照的聚光燈。每一格畫面挑離相機最近的 4 盞，位置和方向傳給著色器（`grLightPos`、`grLightDir`，
+  mat4 的每一欄是一盞），只在環境光暗的地方加亮，光不會被方塊擋住。**著色器檔也要跟著換**（publish.ps1 會一起發佈）。
+- 共軛梯度（script/lua_api/l_georocker.cpp）：`core.georocker_fem_system`、`core.georocker_pcg`，主執行緒和背景執行緒都有。
+  mods/rockmech/fem.lua 把模版攤平交給它，和 Lua 版是同一個方法（Jacobi 前處理），分給最多 8 條執行緒；
+  答案跟 Lua 版只差在加總順序（約 1e-15），整個求解快 3–5 倍。`rockmech_fem_native = false` 一律用 Lua。
+
 ## 編譯（Windows，Visual Studio 2022 + vcpkg）
 
 ```powershell
 git clone --depth 1 --branch 5.15.1 https://github.com/luanti-org/luanti.git luanti-src
 cd luanti-src
-git apply ..\GeoRocker\engine\camera-follow.patch
+git apply ..\GeoRocker\engine\georocker.patch
 vcpkg install zlib zstd curl[ssl] openal-soft libvorbis libogg libjpeg-turbo sqlite3 freetype luajit gmp jsoncpp gettext[tools] sdl2 --triplet x64-windows --classic
 cmake -S . -B ..\luanti-build -G "Visual Studio 17 2022" -A x64 `
   -DCMAKE_TOOLCHAIN_FILE=C:/vcpkg/scripts/buildsystems/vcpkg.cmake -DVCPKG_MANIFEST_MODE=OFF -DVCPKG_TARGET_TRIPLET=x64-windows `
-  -DCMAKE_BUILD_TYPE=Release -DENABLE_CURSES=OFF -DRUN_IN_PLACE=TRUE -DVERSION_EXTRA=georocker `
+  -DCMAKE_BUILD_TYPE=Release -DENABLE_CURSES=OFF -DRUN_IN_PLACE=TRUE -DVERSION_EXTRA=georocker2 `
   "-DCMAKE_CXX_FLAGS=/DWIN32 /D_WINDOWS /EHsc /utf-8" "-DCMAKE_C_FLAGS=/DWIN32 /D_WINDOWS /utf-8"
 cmake --build ..\luanti-build --config Release --parallel
 ```
 
 `/utf-8` 一定要加：繁體中文 Windows 的編譯器預設用 Big5 讀原始碼，會編不過。
-編好的 `bin\Release\luanti.exe` 連同同一個資料夾的 DLL 一起換掉 Luanti 的 `bin`。
+編好的 `bin\Release\luanti.exe` 連同同一個資料夾的 DLL 一起換掉 Luanti 的 `bin`，`client\shaders` 也換成 luanti-src 的。
 
 ## 發佈給玩家（一鍵更新）
 

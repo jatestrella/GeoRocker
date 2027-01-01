@@ -27,7 +27,8 @@ local XFLIP = -1   -- OBJ 載入時 X 會被反轉（右手 → 左手座標）�
 local HW = jt.mesh_width / 2        -- 線寬的一半 (m)
 local OFF = 0.004                   -- 往外偏移 (m)
 local RANGE = jt.mesh_range          -- 玩家周圍幾個區塊（水平）
-local VRANGE = math.max(1, RANGE - 1)
+local ERANGE = math.max(RANGE, jt.mesh_range_engine or RANGE)   -- 玩家都用 GeoRocker 引擎時（不寫檔，可以畫遠一點）
+local INLINE_MAX = 60000             -- 內嵌網格字串的上限（引擎的 mesh 屬性最多 65535 位元組），超過就照舊寫檔
 local PER_STEP = 4                   -- 新進入範圍的區塊：每 0.5 s 最多建幾個
 local PUSH_STEP = 64                 -- 補推給後來的玩家：每 0.5 s 最多幾個
 local DIRTY_STEP = 8                 -- 地形改變的區塊：每 0.05 s 最多重建幾個（優先）
@@ -252,6 +253,26 @@ local function rebuild(bx, by, bz)
 		b.path, b.pending = nil, nil
 		return
 	end
+	-- 玩家都用 GeoRocker 引擎（等級 2）：網格壓縮後直接放進實體的 mesh 屬性（"grobj:" 開頭，引擎的 Client::getMesh 認得），
+	-- 不寫檔、不用動態媒體，後來才進入範圍的玩家跟著實體一起收到
+	if rockmech.all_engine(2) then
+		local data = "grobj:" .. core.encode_base64(core.compress(obj_text, "deflate", 9))
+		if #data <= INLINE_MAX then
+			b.path, b.pending, b.sent = nil, nil, nil
+			if not (b.obj and b.obj:get_pos()) then
+				b.obj = core.add_entity({x = bx * 16, y = by * 16, z = bz * 16}, ENT)
+				if not b.obj then return end
+				b.obj:get_luaentity().rm_key = key
+			end
+			b.obj:set_properties({mesh = data, is_visible = true})
+			if DEBUG and b.dirty_at then
+				core.log("action", ("[rockmech] 節理網格 %s：改變 → 送出 %.0f ms（內嵌 %d 位元組）"):format(key,
+					(core.get_us_time() - b.dirty_at) / 1000, #data))
+			end
+			b.dirty_at = nil
+			return
+		end
+	end
 	serial = serial + 1
 	local name = ("rockmech_jm_%s_%d.obj"):format(key:gsub("-", "m"):gsub(",", "_"), serial)
 	b.pending = name
@@ -343,13 +364,15 @@ core.register_globalstep(function(dtime)
 	local want = {}
 	local todo = {}
 	local pushes = 0
+	local R = rockmech.all_engine(2) and ERANGE or RANGE
+	local VR = math.max(1, math.min(3, R - 1))
 	for _, player in ipairs(core.get_connected_players()) do
 		local pname = player:get_player_name()
 		local pp = player:get_pos()
 		local pb = {x = math.floor(pp.x / 16), y = math.floor(pp.y / 16), z = math.floor(pp.z / 16)}
-		for bx = pb.x - RANGE, pb.x + RANGE do
-			for by = pb.y - VRANGE, pb.y + VRANGE do
-				for bz = pb.z - RANGE, pb.z + RANGE do
+		for bx = pb.x - R, pb.x + R do
+			for by = pb.y - VR, pb.y + VR do
+				for bz = pb.z - R, pb.z + R do
 					local key = bkey(bx, by, bz)
 					if not want[key] then
 						want[key] = true

@@ -5,6 +5,9 @@
 --   近燈：車頭前 NEAR m（亮度 13）；遠燈：再往前 FAR m（亮度 11）；大車（車身長）照得比較遠。
 --   只放在空氣格（從車底高度往上找 3 格）；碎石流過、掉下來就壓掉（group rubble_breaks，見 collapse.lua）。
 --   光源方塊有計時器，沒被續期就自己消失（車子卸載、伺服器當掉也不會留在地圖上）；重開時清掉殘留的
+-- 玩家都用 GeoRocker 引擎（等級 2）時改用聚光燈：車頭掛一個看不見的小實體，infotext 是
+--   "georocker_light=<距離 m>,<半角 °>"，引擎每一格畫面照它的位置、方向在著色器裡打光（game.cpp 的 gr_update_headlights），
+--   光跟著車滑順移動，不用放方塊。燈關著的時候 infotext 清空
 
 local V = rockmech.vehicles
 local LIGHT = "rockmech:vehicle_light"
@@ -74,15 +77,62 @@ local function clear(uid, keep)
 	end
 	lit[uid] = nil
 end
+-- 聚光燈（GeoRocker 引擎）
+local LAMP = "rockmech:headlamp"
+core.register_entity(LAMP, {
+	initial_properties = {
+		visual = "sprite", textures = {"blank.png"}, visual_size = {x = 0.01, y = 0.01},
+		physical = false, pointable = false, static_save = false, is_visible = false,
+		collisionbox = {0, 0, 0, 0, 0, 0}, selectionbox = {0, 0, 0, 0, 0, 0},
+	},
+	on_step = function(self)
+		if not (self.object:get_attach()) then self.object:remove() end
+	end,
+})
+local lamps = {}          -- uid → {obj, on}
+local function lamp_spec(def)
+	local half = def.half or 1.5
+	return ("georocker_light=%d,%d"):format(half > 2.5 and 35 or 25, 35)
+end
+local function lamp_set(self, def, on)
+	local L = lamps[self.uid]
+	if not (L and L.obj:get_pos()) then
+		if not on then return end
+		local obj = core.add_entity(self.object:get_pos(), LAMP)
+		if not obj then return end
+		local half = def.half or 1.5
+		obj:set_attach(self.object, "", {x = 0, y = 8, z = half * 10}, {x = 0, y = 0, z = 0})
+		L = {obj = obj, on = false}
+		lamps[self.uid] = L
+	end
+	if L.on ~= on then
+		L.on = on
+		L.obj:set_properties({infotext = on and lamp_spec(def) or ""})
+	end
+end
+local function lamp_drop(uid)
+	local L = lamps[uid]
+	if L then L.obj:remove(); lamps[uid] = nil end
+end
+
 local t = 0
 core.register_globalstep(function(dtime)
 	t = t + dtime
 	if t < STEP then return end
 	t = 0
+	local spot = rockmech.all_engine(2)
 	for _, self in pairs(V.by_uid) do
 		local obj = self.object
 		local pos = obj and obj:get_pos()
-		if pos and rockmech.vehicle_light_on(self, pos) then
+		if spot then
+			if lit[self.uid] then clear(self.uid) end
+			if pos then lamp_set(self, V.TYPES[self.vkind] or {}, rockmech.vehicle_light_on(self, pos)) end
+		elseif lamps[self.uid] then
+			lamp_drop(self.uid)
+		end
+		if spot then
+			-- 聚光燈：上面處理過了
+		elseif pos and rockmech.vehicle_light_on(self, pos) then
 			local def = V.TYPES[self.vkind] or {}
 			local half = def.half or 1.5
 			local dir = core.yaw_to_dir(obj:get_yaw() or 0)
@@ -102,5 +152,8 @@ core.register_globalstep(function(dtime)
 	end
 	for uid in pairs(lit) do
 		if not V.by_uid[uid] then clear(uid) end
+	end
+	for uid in pairs(lamps) do
+		if not V.by_uid[uid] then lamp_drop(uid) end
 	end
 end)

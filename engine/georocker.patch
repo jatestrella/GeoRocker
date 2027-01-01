@@ -1,0 +1,735 @@
+diff --git a/client/shaders/nodes_shader/opengl_fragment.glsl b/client/shaders/nodes_shader/opengl_fragment.glsl
+index e280e4a..2d1f3ed 100644
+--- a/client/shaders/nodes_shader/opengl_fragment.glsl
++++ b/client/shaders/nodes_shader/opengl_fragment.glsl
+@@ -54,6 +54,38 @@ CENTROID_ VARYING_ float varTexLayer; // actually int
+ CENTROID_ VARYING_ float nightRatio;
+ VARYING_ highp vec3 eyeVec;
+ 
++// GeoRocker headlights: up to 4 spotlights (vehicle lamps), set every frame by the engine
++// (game.cpp). Column i of grLightPos = position (relative to cameraOffset) and range,
++// column i of grLightDir = unit direction and cosine of the half angle of the cone.
++// Range 0 = unused. Lights only where the ground light is dark, so daylight is unchanged.
++uniform mat4 grLightPos;
++uniform mat4 grLightDir;
++
++vec3 grHeadlights(vec3 wp, vec3 n, vec3 ambient)
++{
++	float dark = 1.0 - clamp(max(ambient.r, max(ambient.g, ambient.b)), 0.0, 1.0);
++	if (dark <= 0.0)
++		return vec3(0.0);
++	float sum = 0.0;
++	float nl = length(n);
++	for (int i = 0; i < 4; i++) {
++		vec4 lp = grLightPos[i];
++		vec4 ld = grLightDir[i];
++		if (lp.w <= 0.0)
++			continue;
++		vec3 L = wp - lp.xyz;
++		float d = length(L);
++		if (d >= lp.w)
++			continue;
++		vec3 Ln = L / max(d, 0.01);
++		float cone = smoothstep(ld.w, mix(ld.w, 1.0, 0.5), dot(Ln, ld.xyz));
++		float att = 1.0 - smoothstep(0.0, lp.w, d);
++		float lam = nl > 0.0 ? max(dot(n / nl, -Ln), 0.0) : 1.0;
++		sum += cone * att * (0.35 + 0.65 * lam);
++	}
++	return vec3(1.0, 0.96, 0.88) * (min(sum, 1.5) * dark);
++}
++
+ #ifdef ENABLE_DYNAMIC_SHADOWS
+ #if (defined(ENABLE_WATER_REFLECTIONS) && MATERIAL_WATER_REFLECTIONS && ENABLE_WAVING_WATER)
+ vec4 perm(vec4 x)
+@@ -465,6 +497,7 @@ void main(void)
+ 	}
+ 
+ 	vec4 col = vec4(base.rgb * varColor.rgb, 1.0);
++	col.rgb += base.rgb * grHeadlights(worldPosition, vNormal, varColor.rgb);
+ 
+ #ifdef ENABLE_DYNAMIC_SHADOWS
+ 	// Fragment normal, can differ from vNormal which is derived from vertex normals.
+diff --git a/client/shaders/object_shader/opengl_fragment.glsl b/client/shaders/object_shader/opengl_fragment.glsl
+index 856ac43..6db07a0 100644
+--- a/client/shaders/object_shader/opengl_fragment.glsl
++++ b/client/shaders/object_shader/opengl_fragment.glsl
+@@ -47,6 +47,38 @@ CENTROID_ VARYING_ float varTexLayer; // actually int
+ VARYING_ highp vec3 eyeVec;
+ VARYING_ float nightRatio;
+ 
++// GeoRocker headlights: up to 4 spotlights (vehicle lamps), set every frame by the engine
++// (game.cpp). Column i of grLightPos = position (relative to cameraOffset) and range,
++// column i of grLightDir = unit direction and cosine of the half angle of the cone.
++// Range 0 = unused. Lights only where the ground light is dark, so daylight is unchanged.
++uniform mat4 grLightPos;
++uniform mat4 grLightDir;
++
++vec3 grHeadlights(vec3 wp, vec3 n, vec3 ambient)
++{
++	float dark = 1.0 - clamp(max(ambient.r, max(ambient.g, ambient.b)), 0.0, 1.0);
++	if (dark <= 0.0)
++		return vec3(0.0);
++	float sum = 0.0;
++	float nl = length(n);
++	for (int i = 0; i < 4; i++) {
++		vec4 lp = grLightPos[i];
++		vec4 ld = grLightDir[i];
++		if (lp.w <= 0.0)
++			continue;
++		vec3 L = wp - lp.xyz;
++		float d = length(L);
++		if (d >= lp.w)
++			continue;
++		vec3 Ln = L / max(d, 0.01);
++		float cone = smoothstep(ld.w, mix(ld.w, 1.0, 0.5), dot(Ln, ld.xyz));
++		float att = 1.0 - smoothstep(0.0, lp.w, d);
++		float lam = nl > 0.0 ? max(dot(n / nl, -Ln), 0.0) : 1.0;
++		sum += cone * att * (0.35 + 0.65 * lam);
++	}
++	return vec3(1.0, 0.96, 0.88) * (min(sum, 1.5) * dark);
++}
++
+ VARYING_ float vIDiff;
+ 
+ #ifdef ENABLE_DYNAMIC_SHADOWS
+@@ -385,6 +417,7 @@ void main(void)
+ 
+ 	vec4 col = vec4(base.rgb * varColor.rgb, 1.0);
+ 	col.rgb *= vIDiff;
++	col.rgb += base.rgb * grHeadlights(worldPosition, vNormal, varColor.rgb);
+ 
+ #ifdef ENABLE_DYNAMIC_SHADOWS
+ 	if (f_shadow_strength > 0.0) {
+diff --git a/src/client/camera.cpp b/src/client/camera.cpp
+index 8f5936a..5ffbd97 100644
+--- a/src/client/camera.cpp
++++ b/src/client/camera.cpp
+@@ -321,6 +321,11 @@ void Camera::update(LocalPlayer* player, f32 frametime, f32 tool_reload_ratio)
+ 	f32 yaw = player->getYaw();
+ 	f32 pitch = player->getPitch();
+ 
++	// GeoRocker: root of the attachment chain (the vehicle the player rides)
++	GenericCAO *gr_root = dynamic_cast<GenericCAO *>(player->getParent());
++	while (gr_root && dynamic_cast<GenericCAO *>(gr_root->getParent()))
++		gr_root = dynamic_cast<GenericCAO *>(gr_root->getParent());
++
+ 	// This is worse than `LocalPlayer::getPosition()` but
+ 	// mods expect the player head to be at the parent's position
+ 	// plus eye height.
+@@ -358,9 +363,19 @@ void Camera::update(LocalPlayer* player, f32 frametime, f32 tool_reload_ratio)
+ 		case CAMERA_MODE_ANY:
+ 			assert(false);
+ 			break;
+-		case CAMERA_MODE_FIRST:
+-			eye_offset += player->eye_offset_first;
++		case CAMERA_MODE_FIRST: {
++			v3f o = player->eye_offset_first;
++			// GeoRocker cab eye: third-person offset (10, -10, 5) marks a first-person offset
++			// given in the vehicle's frame (as if looking straight ahead). Turn it by the angle
++			// between the look and the vehicle as drawn this frame, so the eye stays put in the cab.
++			if (gr_root && player->eye_offset_third == v3f(10, -10, 5)) {
++				f32 rel = (yaw - gr_root->getVisualYaw()) * core::DEGTORAD;
++				f32 c = std::cos(rel), sn = std::sin(rel);
++				o = v3f(o.X * c + o.Z * sn, o.Y, -o.X * sn + o.Z * c);
++			}
++			eye_offset += o;
+ 			break;
++		}
+ 		case CAMERA_MODE_THIRD:
+ 			eye_offset += player->eye_offset_third;
+ 			break;
+@@ -453,6 +468,40 @@ void Camera::update(LocalPlayer* player, f32 frametime, f32 tool_reload_ratio)
+ 		m_camera_position = my_cp;
+ 	}
+ 
++	// GeoRocker orbit camera: when attached to an object whose infotext is
++	// "georocker_orbit=<radius>", put the camera on a sphere of that radius around
++	// the parent (the vehicle's pivot), opposite the look direction, pulled in
++	// before walkable nodes. Computed every frame on the client, so it is smooth.
++	m_orbit = false;
++	if (GenericCAO *pc = dynamic_cast<GenericCAO *>(player->getParent())) {
++		const std::string &it = pc->getProperties().infotext;
++		const char *key = "georocker_orbit=";
++		if (it.compare(0, strlen(key), key) == 0) {
++			f32 r = rangelim((f32)atof(it.c_str() + strlen(key)), 1.0f, 60.0f) * BS;
++			v3f dir = m_camera_direction;
++			dir.normalize();
++			v3f piv = player_position;
++			if (gr_root && gr_root != pc) {
++				// pivot from the vehicle's position this frame (attach the pivot at x = z = 0)
++				u16 pid; std::string bone; v3f apos, arot; bool fv;
++				pc->getAttachment(&pid, &bone, &apos, &arot, &fv);
++				piv = gr_root->getPosition() + apos;
++			}
++			const NodeDefManager *nodemgr = m_client->ndef();
++			f32 d = r;
++			for (f32 s = BS * 0.5f; s <= r; s += BS * 0.25f) {
++				MapNode n = m_client->getEnv().getClientMap()
++					.getNode(floatToInt(piv - dir * s, BS));
++				if (nodemgr->get(n).walkable) {
++					d = std::max(BS * 0.3f, s - BS * 0.4f);
++					break;
++				}
++			}
++			m_camera_position = piv - dir * d;
++			m_orbit = true;
++		}
++	}
++
+ 	// Set camera node transformation
+ 	m_cameranode->setPosition(m_camera_position - intToFloat(m_camera_offset, BS));
+ 	m_cameranode->setUpVector(abs_cam_up);
+diff --git a/src/client/camera.h b/src/client/camera.h
+index 64c9fab..dcb4d12 100644
+--- a/src/client/camera.h
++++ b/src/client/camera.h
+@@ -250,6 +250,7 @@ class Camera
+ 	f32 m_wield_change_timer = 0.125f;
+ 	ItemStack m_wield_item_next;
+ 
++	bool m_orbit = false; // GeoRocker orbit camera active
+ 	CameraMode m_camera_mode;
+ 
+ 	f32 m_cache_view_bobbing_amount;
+diff --git a/src/client/client.cpp b/src/client/client.cpp
+index e37cd80..0bffc0a 100644
+--- a/src/client/client.cpp
++++ b/src/client/client.cpp
+@@ -55,6 +55,7 @@
+ #include "network/networkexceptions.h"
+ #include "network/networkpacket.h"
+ #include "serialization.h"
++#include "util/base64.h"
+ 
+ // Database
+ #include "database/database-files.h"
+@@ -1991,6 +1992,34 @@ ParticleManager* Client::getParticleManager()
+ 
+ scene::IAnimatedMesh* Client::getMesh(const std::string &filename, bool cache)
+ {
++	// GeoRocker inline mesh: "grobj:" + base64(zlib(OBJ text)), built without a media file
++	// (joint traces: one mesh per map block, rebuilt whenever the rock face changes)
++	if (filename.compare(0, 6, "grobj:") == 0) {
++		std::string obj;
++		try {
++			std::istringstream is(base64_decode(std::string_view(filename).substr(6)),
++					std::ios::binary);
++			std::ostringstream os(std::ios::binary);
++			decompressZlib(is, os, 8 << 20);
++			obj = os.str();
++		} catch (std::exception &e) {
++			errorstream << "Client::getMesh(): bad inline mesh: " << e.what() << std::endl;
++			return nullptr;
++		}
++		static u32 gr_serial = 0;
++		std::string name = "georocker_inline_" + std::to_string(++gr_serial) + ".obj";
++		io::IReadFile *rfile = m_rendering_engine->get_filesystem()->createMemoryReadFile(
++				obj.c_str(), obj.size(), name.c_str());
++		FATAL_ERROR_IF(!rfile, "Could not create/open RAM file");
++		scene::IAnimatedMesh *mesh = m_rendering_engine->get_scene_manager()->getMesh(rfile);
++		rfile->drop();
++		if (!mesh)
++			return nullptr;
++		mesh->grab();
++		m_rendering_engine->removeMesh(mesh); // unique every time: never keep it in the cache
++		return mesh;
++	}
++
+ 	StringMap::const_iterator it = m_mesh_data.find(filename);
+ 	if (it == m_mesh_data.end()) {
+ 		errorstream << "Client::getMesh(): Mesh not found: \"" << filename
+diff --git a/src/client/content_cao.h b/src/client/content_cao.h
+index c1cb302..babbe03 100644
+--- a/src/client/content_cao.h
++++ b/src/client/content_cao.h
+@@ -181,6 +181,8 @@ class GenericCAO : public ClientActiveObject
+ 	const v3f getVelocity() const override final { return m_velocity; }
+ 
+ 	inline const v3f &getRotation() const { return m_rotation; }
++	// GeoRocker: interpolated (visible) yaw in degrees, for the camera of attached players
++	inline f32 getVisualYaw() const { return rot_translator.val_current.Y; }
+ 
+ 	bool isImmortal() const;
+ 
+diff --git a/src/client/game.cpp b/src/client/game.cpp
+index c7b774b..c5ca9f4 100644
+--- a/src/client/game.cpp
++++ b/src/client/game.cpp
+@@ -60,6 +60,53 @@
+ typedef s32 SamplerLayer_t;
+ 
+ 
++// GeoRocker headlights: the 4 lamps nearest the camera, gathered once per frame
++// (objects whose infotext is "georocker_light=<range m>,<half angle deg>") and sent to
++// the node and object shaders (grHeadlights in client/shaders/*/opengl_fragment.glsl).
++// Column i of pos = lamp position relative to the camera offset and range; column i of
++// dir = unit direction (the object's +Z) and cosine of the half angle. Range 0 = unused.
++static float g_gr_light_pos[16];
++static float g_gr_light_dir[16];
++
++static void gr_update_headlights(Client *client)
++{
++	std::fill(g_gr_light_pos, g_gr_light_pos + 16, 0.0f);
++	std::fill(g_gr_light_dir, g_gr_light_dir + 16, 0.0f);
++	Camera *camera = client->getCamera();
++	if (!camera)
++		return;
++	std::vector<DistanceSortedActiveObject> objs;
++	client->getEnv().getActiveObjects(camera->getPosition(), 120.0f * BS, objs);
++	std::sort(objs.begin(), objs.end());
++	static const char key[] = "georocker_light=";
++	int n = 0;
++	for (auto &d : objs) {
++		auto *cao = dynamic_cast<GenericCAO *>(d.obj);
++		if (!cao)
++			continue;
++		const std::string &it = cao->getProperties().infotext;
++		if (it.compare(0, sizeof(key) - 1, key) != 0)
++			continue;
++		float range = 25.0f, half = 35.0f;
++		std::sscanf(it.c_str() + sizeof(key) - 1, "%f,%f", &range, &half);
++		const core::matrix4 *m = cao->getAbsolutePosRotMatrix();
++		if (!m)
++			continue;
++		v3f p = m->getTranslation();
++		v3f f = m->rotateAndScaleVect(v3f(0.0f, 0.0f, 1.0f));
++		if (f.getLengthSQ() < 1e-6f)
++			continue;
++		f.normalize();
++		float *lp = g_gr_light_pos + n * 4, *ld = g_gr_light_dir + n * 4;
++		lp[0] = p.X; lp[1] = p.Y; lp[2] = p.Z;
++		lp[3] = rangelim(range, 1.0f, 60.0f) * BS;
++		ld[0] = f.X; ld[1] = f.Y; ld[2] = f.Z;
++		ld[3] = std::cos(rangelim(half, 5.0f, 80.0f) * core::DEGTORAD);
++		if (++n == 4)
++			break;
++	}
++}
++
+ class GameGlobalShaderUniformSetter : public IShaderUniformSetter
+ {
+ 	Sky *m_sky;
+@@ -109,6 +156,8 @@ class GameGlobalShaderUniformSetter : public IShaderUniformSetter
+ 	CachedPixelShaderSetting<float> m_moon_brightness_pixel{"moonBrightness"};
+ 	CachedPixelShaderSetting<float>
+ 		m_volumetric_light_strength_pixel{"volumetricLightStrength"};
++	CachedPixelShaderSetting<float, 16> m_gr_light_pos{"grLightPos"};
++	CachedPixelShaderSetting<float, 16> m_gr_light_dir{"grLightDir"};
+ 
+ 	static constexpr std::array<const char*, 1> SETTING_CALLBACKS = {
+ 		"exposure_compensation",
+@@ -178,6 +227,9 @@ class GameGlobalShaderUniformSetter : public IShaderUniformSetter
+ 		m_texel_size0_vertex.set(m_texel_size0, services);
+ 		m_texel_size0_pixel.set(m_texel_size0, services);
+ 
++		m_gr_light_pos.set(g_gr_light_pos, services);
++		m_gr_light_dir.set(g_gr_light_dir, services);
++
+ 		{
+ 			float tmp = m_crack_animation_length_i;
+ 			m_crack_animation_length.set(&tmp, services);
+@@ -587,10 +639,36 @@ void Game::run()
+ 
+ 		step(dtime);
+ 
++		// GeoRocker: when attached (driving a vehicle), turn the camera with the parent's
++		// visible (interpolated) yaw every frame, so the view follows the vehicle smoothly.
++		// Done after step(), which moves the vehicle for this frame, so the view never lags it.
++		{
++			LocalPlayer *lp = client->getEnv().getLocalPlayer();
++			GenericCAO *parent = lp ? dynamic_cast<GenericCAO *>(lp->getParent()) : nullptr;
++			// follow the root of the attachment chain (orbit camera: player -> pivot -> vehicle)
++			while (parent && dynamic_cast<GenericCAO *>(parent->getParent()))
++				parent = dynamic_cast<GenericCAO *>(parent->getParent());
++			if (parent) {
++				f32 y = parent->getVisualYaw();
++				if (m_follow_parent_id == parent->getId()) {
++					f32 d = wrapDegrees_180(y - m_follow_parent_yaw);
++					cam_view_target.camera_yaw += d;
++					cam_view.camera_yaw += d;
++					lp->setYaw(lp->getYaw() + d);
++					lp->control.yaw += d;
++				}
++				m_follow_parent_id = parent->getId();
++				m_follow_parent_yaw = y;
++			} else {
++				m_follow_parent_id = 0;
++			}
++		}
++
+ 		processClientEvents(&cam_view_target);
+ 		updateDebugState();
+ 		// Update camera here so it is in-sync with CAO position
+ 		updateCamera(dtime);
++		gr_update_headlights(client);
+ 		updateSound(dtime);
+ 		processPlayerInteraction(dtime, m_game_ui->m_flags.show_hud);
+ 		updateFrame(&graph, &stats, dtime, cam_view);
+diff --git a/src/client/game_internal.h b/src/client/game_internal.h
+index a446256..ea735e6 100644
+--- a/src/client/game_internal.h
++++ b/src/client/game_internal.h
+@@ -370,6 +370,9 @@ class Game {
+ 	bool m_invert_hotbar_mouse_wheel;
+ 
+ 	bool m_first_loop_after_window_activation = false;
++	// GeoRocker: the camera of an attached player turns with the parent object (vehicles)
++	u16 m_follow_parent_id = 0;
++	f32 m_follow_parent_yaw = 0.0f;
+ 	bool m_camera_offset_changed = false;
+ 	bool m_game_focused = false;
+ 
+diff --git a/src/script/lua_api/CMakeLists.txt b/src/script/lua_api/CMakeLists.txt
+index 5f0cd08..3ce90ec 100644
+--- a/src/script/lua_api/CMakeLists.txt
++++ b/src/script/lua_api/CMakeLists.txt
+@@ -27,6 +27,7 @@ set(common_SCRIPT_LUA_API_SRCS
+ 	${CMAKE_CURRENT_SOURCE_DIR}/l_settings.cpp
+ 	${CMAKE_CURRENT_SOURCE_DIR}/l_storage.cpp
+ 	${CMAKE_CURRENT_SOURCE_DIR}/l_util.cpp
++	${CMAKE_CURRENT_SOURCE_DIR}/l_georocker.cpp
+ 	${CMAKE_CURRENT_SOURCE_DIR}/l_vmanip.cpp
+ 	PARENT_SCOPE)
+ 
+diff --git a/src/script/lua_api/l_georocker.cpp b/src/script/lua_api/l_georocker.cpp
+new file mode 100644
+index 0000000..52d5f07
+--- /dev/null
++++ b/src/script/lua_api/l_georocker.cpp
+@@ -0,0 +1,307 @@
++// GeoRocker: native solver for the rockmech mod's finite element stress field (fem.lua).
++//
++// fem.lua builds the system exactly as before (node stencils of the 8-node hexahedra, one
++// per combination of surrounding elements) and hands it over flattened:
++//
++//   sys = core.georocker_fem_system(act_idx, act_st, st_start, st_off, st_k, st_diag, ndof)
++//     act_idx[i]  first dof (0-based) of the i-th free node (Lua: active[i] * 3)
++//     act_st[i]   its stencil (1-based)
++//     st_start[s] first entry (1-based) of stencil s in st_off / st_k; st_start[M + 1] = end
++//     st_off[e]   dof offset of the neighbour of entry e
++//     st_k[9e-8 .. 9e] 3x3 block of entry e (row major)
++//     st_diag[3s-2 .. 3s] diagonal of stencil s (Jacobi preconditioner)
++//   iters, rel = core.georocker_pcg(sys, u, f, tol, max_iter)
++//     solves K u = f from the current u (u[1..ndof] updated in place), the same Jacobi
++//     preconditioned conjugate gradient as fem.lua's pcg(), split over a few threads.
++//
++// Only the iteration is native; results match the Lua solver up to the order of summation.
++
++#include "lua_api/l_internal.h"
++#include <algorithm>
++#include <atomic>
++#include <cmath>
++#include <new>
++#include <thread>
++#include <vector>
++
++namespace {
++
++const char *SYS_MT = "georocker.FemSystem";
++
++struct FemSystem {
++	int ndof = 0;
++	std::vector<int> act_idx, act_st;
++	std::vector<int> st_start, st_off;
++	std::vector<double> st_k, st_diag;
++};
++
++// Reusable spin barrier (generation counter)
++struct Barrier {
++	explicit Barrier(int n) : n(n) {}
++	void wait()
++	{
++		if (n <= 1)
++			return;
++		int g = gen.load(std::memory_order_acquire);
++		if (count.fetch_add(1, std::memory_order_acq_rel) + 1 == n) {
++			count.store(0, std::memory_order_relaxed);
++			gen.fetch_add(1, std::memory_order_acq_rel);
++		} else {
++			int spins = 0;
++			while (gen.load(std::memory_order_acquire) == g) {
++				if (++spins > 64)
++					std::this_thread::yield();
++			}
++		}
++	}
++	int n;
++	std::atomic<int> count{0};
++	std::atomic<int> gen{0};
++};
++
++void read_ints(lua_State *L, int idx, std::vector<int> &out, int add)
++{
++	luaL_checktype(L, idx, LUA_TTABLE);
++	size_t n = lua_objlen(L, idx);
++	out.resize(n);
++	for (size_t i = 0; i < n; i++) {
++		lua_rawgeti(L, idx, (int)i + 1);
++		out[i] = (int)lua_tointeger(L, -1) + add;
++		lua_pop(L, 1);
++	}
++}
++
++void read_doubles(lua_State *L, int idx, std::vector<double> &out, size_t n)
++{
++	luaL_checktype(L, idx, LUA_TTABLE);
++	out.resize(n);
++	for (size_t i = 0; i < n; i++) {
++		lua_rawgeti(L, idx, (int)i + 1);
++		out[i] = lua_tonumber(L, -1);
++		lua_pop(L, 1);
++	}
++}
++
++int l_fem_gc(lua_State *L)
++{
++	auto *sys = static_cast<FemSystem *>(luaL_checkudata(L, 1, SYS_MT));
++	sys->~FemSystem();
++	return 0;
++}
++
++// core.georocker_fem_system(act_idx, act_st, st_start, st_off, st_k, st_diag, ndof)
++int l_georocker_fem_system(lua_State *L)
++{
++	int ndof = (int)luaL_checkinteger(L, 7);
++	void *mem = lua_newuserdata(L, sizeof(FemSystem));
++	auto *sys = new (mem) FemSystem();
++	if (luaL_newmetatable(L, SYS_MT)) {
++		lua_pushcfunction(L, l_fem_gc);
++		lua_setfield(L, -2, "__gc");
++	}
++	lua_setmetatable(L, -2);
++
++	sys->ndof = ndof;
++	read_ints(L, 1, sys->act_idx, 0);
++	read_ints(L, 2, sys->act_st, -1);
++	read_ints(L, 3, sys->st_start, -1);
++	read_ints(L, 4, sys->st_off, 0);
++	size_t ne = sys->st_off.size();
++	read_doubles(L, 5, sys->st_k, ne * 9);
++	luaL_checktype(L, 6, LUA_TTABLE);
++	read_doubles(L, 6, sys->st_diag, lua_objlen(L, 6));
++
++	// validate, so a bad table can never index out of range
++	size_t M = sys->st_start.size();
++	if (sys->act_idx.size() != sys->act_st.size() || M < 1 || sys->st_diag.size() < (M - 1) * 3)
++		return luaL_error(L, "georocker_fem_system: inconsistent tables");
++	for (size_t s = 0; s + 1 < M; s++) {
++		if (sys->st_start[s] < 0 || sys->st_start[s] > sys->st_start[s + 1] ||
++				(size_t)sys->st_start[s + 1] > ne)
++			return luaL_error(L, "georocker_fem_system: bad stencil range");
++	}
++	for (size_t i = 0; i < sys->act_idx.size(); i++) {
++		int s = sys->act_st[i];
++		if (s < 0 || (size_t)s + 1 >= M)
++			return luaL_error(L, "georocker_fem_system: bad stencil index");
++		for (int e = sys->st_start[s]; e < sys->st_start[s + 1]; e++) {
++			int j = sys->act_idx[i] + sys->st_off[e];
++			if (j < 0 || j + 2 >= ndof)
++				return luaL_error(L, "georocker_fem_system: neighbour out of range");
++		}
++		if (sys->act_idx[i] < 0 || sys->act_idx[i] + 2 >= ndof)
++			return luaL_error(L, "georocker_fem_system: node out of range");
++	}
++	return 1;
++}
++
++// core.georocker_pcg(sys, u, f, tol, max_iter) -> iters, rel
++int l_georocker_pcg(lua_State *L)
++{
++	auto *sys = static_cast<FemSystem *>(luaL_checkudata(L, 1, SYS_MT));
++	const int ndof = sys->ndof;
++	std::vector<double> u, fv;
++	read_doubles(L, 2, u, ndof);
++	read_doubles(L, 3, fv, ndof);
++	const double tol = luaL_optnumber(L, 4, 1e-3);
++	const int max_iter = (int)luaL_optinteger(L, 5, 1500);
++
++	const int na = (int)sys->act_idx.size();
++	std::vector<double> r(ndof, 0.0), z(ndof, 0.0), p(ndof, 0.0), q(ndof, 0.0);
++
++	int T = (int)std::thread::hardware_concurrency();
++	T = std::max(1, std::min(T - 1, 8));
++	if (na < 4000)
++		T = 1;
++	std::vector<int> lo(T + 1);
++	for (int t = 0; t <= T; t++)
++		lo[t] = (int)((long long)na * t / T);
++
++	const int *act_idx = sys->act_idx.data(), *act_st = sys->act_st.data();
++	const int *st_start = sys->st_start.data(), *st_off = sys->st_off.data();
++	const double *st_k = sys->st_k.data(), *diag = sys->st_diag.data();
++
++	auto matvec = [&](const double *x, double *y, int a, int b) {
++		for (int i = a; i < b; i++) {
++			const int idx = act_idx[i], s = act_st[i];
++			double s1 = 0, s2 = 0, s3 = 0;
++			for (int e = st_start[s]; e < st_start[s + 1]; e++) {
++				const int j = idx + st_off[e];
++				const double u1 = x[j], u2 = x[j + 1], u3 = x[j + 2];
++				const double *k = st_k + (size_t)e * 9;
++				s1 += k[0] * u1 + k[1] * u2 + k[2] * u3;
++				s2 += k[3] * u1 + k[4] * u2 + k[5] * u3;
++				s3 += k[6] * u1 + k[7] * u2 + k[8] * u3;
++			}
++			y[idx] = s1;
++			y[idx + 1] = s2;
++			y[idx + 2] = s3;
++		}
++	};
++
++	// per-thread partial sums (reduced in a fixed order, so every thread gets the same value)
++	std::vector<double> part(T * 3, 0.0);
++	auto sum = [&](int k) {
++		double acc = 0;
++		for (int t = 0; t < T; t++)
++			acc += part[t * 3 + k];
++		return acc;
++	};
++	Barrier bar(T);
++	int iters_out = 0;
++	double rel_out = 0;
++
++	auto worker = [&](int t) {
++		const int a = lo[t], b = lo[t + 1];
++		matvec(u.data(), q.data(), a, b);
++		double rz_p = 0, r0_p = 0, ri_p = 0;
++		for (int i = a; i < b; i++) {
++			const int idx = act_idx[i];
++			const double *d = diag + act_st[i] * 3;
++			for (int c = 0; c < 3; c++) {
++				const int j = idx + c;
++				const double v = fv[j] - q[j];
++				r[j] = v;
++				const double zv = v / d[c];
++				z[j] = zv;
++				p[j] = zv;
++				rz_p += v * zv;
++				r0_p += fv[j] * fv[j];
++				ri_p += v * v;
++			}
++		}
++		part[t * 3] = rz_p;
++		part[t * 3 + 1] = r0_p;
++		part[t * 3 + 2] = ri_p;
++		bar.wait();
++		double rz = sum(0);
++		const double r0 = std::sqrt(std::max(sum(1), sum(2)));
++		int iters = 0;
++		double rel = 0;
++		bar.wait(); // everyone has read part[] before it is reused
++		if (r0 > 0) {
++			for (;;) {
++				iters++;
++				matvec(p.data(), q.data(), a, b);
++				bar.wait(); // q complete (not needed by others, but p is read across chunks)
++				double pq_p = 0;
++				for (int i = a; i < b; i++) {
++					const int j = act_idx[i];
++					pq_p += p[j] * q[j] + p[j + 1] * q[j + 1] + p[j + 2] * q[j + 2];
++				}
++				part[t * 3] = pq_p;
++				bar.wait();
++				const double pq = sum(0);
++				if (pq <= 0)
++					break;
++				const double alpha = rz / pq;
++				bar.wait(); // part[] read
++				double rr_p = 0, rz2_p = 0;
++				for (int i = a; i < b; i++) {
++					const int idx = act_idx[i];
++					const double *d = diag + act_st[i] * 3;
++					for (int c = 0; c < 3; c++) {
++						const int j = idx + c;
++						u[j] += alpha * p[j];
++						const double rv = r[j] - alpha * q[j];
++						r[j] = rv;
++						rr_p += rv * rv;
++						const double zv = rv / d[c];
++						z[j] = zv;
++						rz2_p += rv * zv;
++					}
++				}
++				part[t * 3 + 1] = rr_p;
++				part[t * 3 + 2] = rz2_p;
++				bar.wait();
++				const double rr = sum(1), rz2 = sum(2);
++				rel = std::sqrt(rr) / r0;
++				const double beta = rz2 / rz;
++				rz = rz2;
++				bar.wait(); // part[] read, and matvec of p finished everywhere
++				for (int i = a; i < b; i++) {
++					const int j = act_idx[i];
++					p[j] = z[j] + beta * p[j];
++					p[j + 1] = z[j + 1] + beta * p[j + 1];
++					p[j + 2] = z[j + 2] + beta * p[j + 2];
++				}
++				bar.wait(); // p complete before the next matvec
++				if (rel < tol || iters >= max_iter)
++					break;
++			}
++		}
++		if (t == 0) {
++			iters_out = iters;
++			rel_out = rel;
++		}
++	};
++
++	std::vector<std::thread> threads;
++	for (int t = 1; t < T; t++)
++		threads.emplace_back(worker, t);
++	worker(0);
++	for (auto &th : threads)
++		th.join();
++
++	// write u back (only the free dofs change)
++	for (int i = 0; i < na; i++) {
++		const int idx = act_idx[i];
++		for (int c = 0; c < 3; c++) {
++			lua_pushnumber(L, u[idx + c]);
++			lua_rawseti(L, 2, idx + c + 1);
++		}
++	}
++	lua_pushinteger(L, iters_out);
++	lua_pushnumber(L, rel_out);
++	return 2;
++}
++
++} // namespace
++
++void georocker_register_api(lua_State *L, int top)
++{
++	lua_pushcfunction(L, l_georocker_fem_system);
++	lua_setfield(L, top, "georocker_fem_system");
++	lua_pushcfunction(L, l_georocker_pcg);
++	lua_setfield(L, top, "georocker_pcg");
++}
+diff --git a/src/script/lua_api/l_util.cpp b/src/script/lua_api/l_util.cpp
+index 599008a..4f41457 100644
+--- a/src/script/lua_api/l_util.cpp
++++ b/src/script/lua_api/l_util.cpp
+@@ -21,6 +21,8 @@
+ #include "settings.h"
+ #include "util/auth.h"
+ #include "util/base64.h"
++
++void georocker_register_api(lua_State *L, int top); // GeoRocker: l_georocker.cpp
+ #include "config.h"
+ #include "version.h"
+ #include "util/hex.h"
+@@ -721,6 +723,7 @@ int ModApiUtil::l_strip_escapes(lua_State *L)
+ 
+ void ModApiUtil::Initialize(lua_State *L, int top)
+ {
++	georocker_register_api(L, top); // GeoRocker: l_georocker.cpp
+ 	API_FCT(log);
+ 
+ 	API_FCT(get_us_time);
+@@ -815,6 +818,7 @@ void ModApiUtil::InitializeClient(lua_State *L, int top)
+ 
+ void ModApiUtil::InitializeAsync(lua_State *L, int top)
+ {
++	georocker_register_api(L, top); // GeoRocker: l_georocker.cpp
+ 	API_FCT(log);
+ 
+ 	API_FCT(get_us_time);

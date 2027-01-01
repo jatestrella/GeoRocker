@@ -81,7 +81,7 @@ local function make_coarse(pos)
 	local g = rockmech.collapse.read_grid(a, vector.add(a, n * C - 1))
 	cid_tables()
 	local job = {nx = n, ny = n, nz = n, h = C, a = a, solid = {}, sxx = {}, syy = {}, szz = {}, sxz = {},
-		nu = fcfg.nu, tol = fcfg.tol, max_iter = fcfg.max_iter, blend = fcfg.coarse_blend,
+		nu = fcfg.nu, tol = fcfg.tol, max_iter = fcfg.max_iter, blend = fcfg.coarse_blend, native = fcfg.native,
 		soft = {}, soft_e = fcfg.rubble_e, soil = {}, gam = {}, soil_e = rockmech.materials.defaults("rockmech:topsoil").e_rel}
 	-- 土佔多數的粗格是土元素（勁度、單位重、K0 跟細網格一樣）；以前一律當岩石，細網格的外緣在土裡幾乎是固定的
 	local use_soil = fcfg.soil
@@ -347,7 +347,7 @@ local function make_job(pos)
 	local n = 2 * r + 1
 	cid_tables()
 	local job = {nx = n, ny = n, nz = n, solid = {}, sxx = {}, syy = {}, szz = {}, sxz = {},
-		nu = fcfg.nu, tol = fcfg.tol, max_iter = fcfg.max_iter, gamma = 25, soft = {}, soft_e = fcfg.rubble_e,
+		nu = fcfg.nu, tol = fcfg.tol, max_iter = fcfg.max_iter, gamma = 25, soft = {}, soft_e = fcfg.rubble_e, native = fcfg.native,
 		soil = {}, gam = {}, soil_e = rockmech.materials.defaults("rockmech:topsoil").e_rel}
 	local gam_soil = gamma_s(soil_cid)
 	-- 天然地形（開挖前）：開挖過的格填回去（岩石頂以上是土、以下是岩石），fem.solve_nested 另外解一次，

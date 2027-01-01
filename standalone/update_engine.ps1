@@ -6,6 +6,8 @@
 # The engine lives on the "engine" branch of the repo (win64\ = the bin folder, win64\engine.txt = manifest
 # "file <name> <size> <sha256>", written by engine\publish.ps1). Only files whose hash differs are downloaded,
 # usually just luanti.exe. Replaced files are kept in bin_backup\.
+# "share <path> <size> <sha256>" lines are files outside bin (the engine's shaders, client/shaders/...), served from
+# win64/share/<path> and put at <Root>\<path>; only paths under client/shaders/ are accepted.
 
 param([string]$Root = "")
 
@@ -43,14 +45,20 @@ $files = @()
 foreach ($l in ($man -split "`n")) {
 	if ($l -match '^\s*built\s*=\s*(.*?)\s*$') { $built = $matches[1] }
 	elseif ($l -match '^\s*file\s+([A-Za-z0-9._+-]+)\s+(\d+)\s+([0-9a-fA-F]{64})\s*$') {
-		$files += [pscustomobject]@{ Name = $matches[1]; Size = [int64]$matches[2]; Hash = $matches[3].ToUpper() }
+		$files += [pscustomobject]@{ Name = $matches[1]; Size = [int64]$matches[2]; Hash = $matches[3].ToUpper();
+			Url = $matches[1]; Local = (Join-Path $bin $matches[1]); Tmp = $matches[1] }
+	}
+	elseif ($l -match '^\s*share\s+(client/shaders/[A-Za-z0-9._/+-]+)\s+(\d+)\s+([0-9a-fA-F]{64})\s*$' -and $matches[1] -notmatch '\.\.|//') {
+		$rel = $matches[1]
+		$files += [pscustomobject]@{ Name = $rel; Size = [int64]$matches[2]; Hash = $matches[3].ToUpper();
+			Url = ("share/" + $rel); Local = (Join-Path $Root ($rel -replace '/', '\')); Tmp = ("share_" + ($rel -replace '/', '_')) }
 	}
 }
 if (-not ($files | Where-Object { $_.Name -eq "luanti.exe" })) { Say (T '\u5f15\u64ce\u6e05\u55ae\u4e0d\u5b8c\u6574\uff0c\u5f15\u64ce\u9019\u6b21\u6c92\u6709\u66f4\u65b0') "Yellow"; exit 0 }
 
 $need = @()
 foreach ($f in $files) {
-	$p = Join-Path $bin $f.Name
+	$p = $f.Local
 	if (-not (Test-Path $p) -or (Get-Item $p).Length -ne $f.Size -or (Get-FileHash -Algorithm SHA256 $p).Hash -ne $f.Hash) { $need += $f }
 }
 if ($need.Count -eq 0) { Say ((T '\u5f15\u64ce\u5df2\u7d93\u662f\u6700\u65b0\u7248') + "  (" + $built + ")") "Green"; exit 0 }
@@ -61,8 +69,8 @@ New-Item -ItemType Directory -Force $tmp | Out-Null
 $mb = [Math]::Round((($need | Measure-Object -Property Size -Sum).Sum) / 1MB, 1)
 Say ((T '\u4e0b\u8f09\u65b0\u5f15\u64ce\u2026') + " " + $need.Count + " " + (T '\u500b\u6a94\u6848') + ", " + $mb + " MB")
 foreach ($f in $need) {
-	$out = Join-Path $tmp $f.Name
-	try { Invoke-WebRequest -UseBasicParsing -Headers $hdr -Uri ($base + $f.Name) -OutFile $out }
+	$out = Join-Path $tmp $f.Tmp
+	try { Invoke-WebRequest -UseBasicParsing -Headers $hdr -Uri ($base + $f.Url) -OutFile $out }
 	catch { Say (T '\u9023\u4e0d\u4e0a GitHub\uff0c\u5f15\u64ce\u9019\u6b21\u6c92\u6709\u66f4\u65b0') "Yellow"; exit 0 }
 	if ((Get-Item $out).Length -ne $f.Size -or (Get-FileHash -Algorithm SHA256 $out).Hash -ne $f.Hash) {
 		Say (T '\u4e0b\u8f09\u7684\u5f15\u64ce\u6a94\u6848\u4e0d\u5b8c\u6574\uff0c\u5f15\u64ce\u9019\u6b21\u6c92\u6709\u66f4\u65b0') "Red"; exit 1
@@ -76,15 +84,17 @@ New-Item -ItemType Directory -Force $bk | Out-Null
 $done = @()
 try {
 	foreach ($f in $need) {
-		$p = Join-Path $bin $f.Name
-		if (Test-Path $p) { Copy-Item $p (Join-Path $bk $f.Name) -Force }
-		Copy-Item (Join-Path $tmp $f.Name) $p -Force
+		$p = $f.Local
+		if (Test-Path $p) { Copy-Item $p (Join-Path $bk $f.Tmp) -Force }
+		$dir = Split-Path -Parent $p
+		if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Force $dir | Out-Null }
+		Copy-Item (Join-Path $tmp $f.Tmp) $p -Force
 		$done += $f
 	}
 } catch {
 	foreach ($f in $done) {
-		$b = Join-Path $bk $f.Name
-		if (Test-Path $b) { Copy-Item $b (Join-Path $bin $f.Name) -Force } else { Remove-Item (Join-Path $bin $f.Name) -Force -ErrorAction SilentlyContinue }
+		$b = Join-Path $bk $f.Tmp
+		if (Test-Path $b) { Copy-Item $b $f.Local -Force } else { Remove-Item $f.Local -Force -ErrorAction SilentlyContinue }
 	}
 	Say (T '\u5f15\u64ce\u66f4\u65b0\u5931\u6557\uff0c\u5df2\u7d93\u63db\u56de\u539f\u672c\u7684\u5f15\u64ce') "Red"
 	Say $_.Exception.Message "DarkGray"

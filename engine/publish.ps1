@@ -4,7 +4,8 @@
 #   powershell -NoProfile -ExecutionPolicy Bypass -File games\georocker\engine\publish.ps1 [-Bin <bin folder>] [-Message <commit message>]
 #
 # Copies the bin folder (default: <Luanti root>\bin_georocker) to win64\ on the "engine" branch, writes
-# win64\engine.txt ("file <name> <size> <sha256>" for every file), commits and pushes. The engine branch has
+# win64\engine.txt ("file <name> <size> <sha256>" for every file), commits and pushes. The engine's shaders
+# (<Luanti root>\client\shaders, some are patched) go to win64\share\client\shaders ("share <path> ..." lines). The engine branch has
 # no common history with main; the server only fetches its own branch, so it never downloads the engine.
 # Nothing is committed when the files are the same as the published ones.
 
@@ -50,6 +51,17 @@ try {
 	foreach ($f in Get-ChildItem $Bin -File | Sort-Object Name) {
 		Copy-Item $f.FullName (Join-Path $dst $f.Name)
 		$lines += ("file {0} {1} {2}" -f $f.Name, $f.Length, (Get-FileHash -Algorithm SHA256 $f.FullName).Hash.ToLower())
+	}
+	$root = Split-Path -Parent $Bin
+	$shaders = Join-Path $root "client\shaders"
+	if (Test-Path $shaders) {
+		foreach ($f in Get-ChildItem $shaders -File -Recurse | Sort-Object FullName) {
+			$rel = "client/shaders/" + $f.FullName.Substring($shaders.Length + 1).Replace('\', '/')
+			$to = Join-Path $dst ("share/" + $rel)
+			New-Item -ItemType Directory -Force (Split-Path -Parent $to) | Out-Null
+			Copy-Item $f.FullName $to
+			$lines += ("share {0} {1} {2}" -f $rel, $f.Length, (Get-FileHash -Algorithm SHA256 $f.FullName).Hash.ToLower())
+		}
 	}
 	[System.IO.File]::WriteAllLines((Join-Path $dst "engine.txt"), $lines)
 	[System.IO.File]::WriteAllLines((Join-Path $wt "README.md"), @(

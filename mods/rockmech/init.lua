@@ -18,6 +18,31 @@ end
 
 dofile(modpath .. "/notify.lua")       -- 遊戲訊息顯示在左下角（rockmech.notify）
 
+-- 玩家用的引擎：GeoRocker 自己編的引擎版本字串帶 georocker<n>（n 是功能等級，沒有數字 = 1），原版 Luanti = 0。
+--   1：開車視角跟隨、環繞相機、駕駛室視角（engine/georocker.patch）
+--   2：內嵌網格（mesh = "grobj:" .. base64(zlib(OBJ))，節理跡線不用寫檔）、車燈聚光燈
+local engine_levels = {}
+function rockmech.engine_level(name)
+	local lv = engine_levels[name]
+	if lv == nil then
+		local info = core.get_player_information(name)
+		local n = (info and info.version_string or ""):match("georocker(%d*)")
+		lv = n and (tonumber(n) or 1) or 0
+		if info then engine_levels[name] = lv end
+	end
+	return lv
+end
+-- 連線中的玩家是不是都用等級 ≥ lv 的引擎（沒有人連線 → false）
+function rockmech.all_engine(lv)
+	local any = false
+	for _, p in ipairs(core.get_connected_players()) do
+		if rockmech.engine_level(p:get_player_name()) < lv then return false end
+		any = true
+	end
+	return any
+end
+core.register_on_leaveplayer(function(p) engine_levels[p:get_player_name()] = nil end)
+
 -- 純模組
 rockmech.config = dofile(modpath .. "/config.lua")
 rockmech.joints = dofile(modpath .. "/joints.lua")

@@ -356,7 +356,42 @@ function fem.solve(job)
 
 	-- 共軛梯度：解 K·u = fv（u 就地更新，從目前的 u 出發）。回傳 迭代次數, 相對殘差
 	local tol = job.tol or 1e-3
+	-- GeoRocker 引擎（l_georocker.cpp）：同一個方法的 C++ 版，分給幾條執行緒。模版攤平成陣列交給它，第一次用到才組
+	local C = rawget(_G, "core")
+	local native = job.native ~= false and C and C.georocker_pcg
+	local nsys
+	local function native_pcg(fv, max_iter)
+		if not nsys then
+			local sid, act_idx, act_st, st_start, st_off, st_k, st_diag = {}, {}, {}, {}, {}, {}, {}
+			local M, ne = 0, 0
+			for i = 1, na do
+				local m = masks[i]
+				local s = sid[m]
+				if not s then
+					M = M + 1
+					s = M
+					sid[m] = s
+					local st, o = stencils[m], offs[m]
+					st_start[M] = ne + 1
+					local k = st.k
+					for e = 1, st.n do
+						ne = ne + 1
+						st_off[ne] = o[e]
+						local b0, b1 = (ne - 1) * 9, (e - 1) * 9
+						for qq = 1, 9 do st_k[b0 + qq] = k[b1 + qq] end
+					end
+					st_diag[3 * M - 2], st_diag[3 * M - 1], st_diag[3 * M] = st.d1, st.d2, st.d3
+				end
+				act_idx[i] = active[i] * 3
+				act_st[i] = s
+			end
+			st_start[M + 1] = ne + 1
+			nsys = C.georocker_fem_system(act_idx, act_st, st_start, st_off, st_k, st_diag, ndof)
+		end
+		return C.georocker_pcg(nsys, u, fv, tol, max_iter)
+	end
 	local function pcg(fv, max_iter)
+	if native then return native_pcg(fv, max_iter) end
 	-- r = f − K·u（只有自由節點）
 	matvec(u, q)
 	local rz, r0, ri = 0, 0, 0
@@ -610,7 +645,7 @@ function fem.natural_job(job)
 	return {nx = job.nx, ny = job.ny, nz = job.nz, solid = n.solid, soft = n.soft, soil = n.soil, gam = n.gam,
 		sxx = n.sxx, syy = n.syy, szz = n.szz, sxz = n.sxz, gamma = job.gamma, nu = job.nu, tol = job.tol,
 		max_iter = job.max_iter, soft_e = job.soft_e, soil_e = job.soil_e, blend = job.blend, u0 = n.u0, press = n.press,
-		plastic = job.plastic, pu = n.pu,
+		plastic = job.plastic, pu = n.pu, native = job.native,
 		coarse = job.coarse}     -- 外緣用同一個粗網格的解：兩個解只差在局部的開挖（外緣不同的話，陡的谷地兩個解差很多）
 end
 
