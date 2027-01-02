@@ -1871,7 +1871,8 @@ local function pass_on(self, player, side)
 	end
 	return false
 end
-local function pass_off(self, name)
+-- now：馬上把人放到車外（下線時用；不然等 0.1 s 時人已經不在了）
+local function pass_off(self, name, now)
 	local def = TYPES[self.vkind]
 	local i = self.pass and self.pass[name]
 	if not i then return end
@@ -1884,7 +1885,7 @@ local function pass_off(self, name)
 	p:set_camera({mode = "any"})
 	set_seated(p, false)
 	local spot = outside_spot(self, s and s.x > 0 and 1 or -1)
-	core.after(0.1, function() if p:get_pos() then p:set_pos(spot) end end)
+	if now then p:set_pos(spot) else core.after(0.1, function() if p:get_pos() then p:set_pos(spot) end end) end
 end
 V.pass_off = pass_off
 -- 乘客按 Shift 下車；掉線、被拆下來的從名單拿掉
@@ -1900,7 +1901,7 @@ core.register_globalstep(function()
 	end
 end)
 
-local function get_off(self)
+local function get_off(self, now)
 	local d = self.driver and core.get_player_by_name(self.driver)
 	drop_chase(self)
 	if d then
@@ -1910,14 +1911,67 @@ local function get_off(self)
 		set_seated(d, false)
 		hud_clear(self, d)
 		local spot = outside_spot(self, -1)
-		core.after(0.1, function()
-			if d:get_pos() then d:set_pos(spot) end
-		end)
+		if now then d:set_pos(spot)
+		else
+			core.after(0.1, function()
+				if d:get_pos() then d:set_pos(spot) end
+			end)
+		end
 	end
 	self.driver = nil
 	hud_clear(self, nil)
 end
 V.get_off = get_off
+
+-- 在車上下線（或關掉遊戲）：照下車的流程把人放到車外再存檔。不然重新上線時掛載沒了、人卡在車身裡，
+-- 快捷欄、身體（追蹤視角時藏起來）也不會恢復
+local function leave_vehicle(player)
+	local name = player:get_player_name()
+	for _, e in pairs(V.by_uid) do
+		if e.object and e.object:get_pos() then
+			if e.driver == name then get_off(e, true)
+			elseif e.pass and e.pass[name] then pass_off(e, name, true) end
+		end
+	end
+end
+core.register_on_leaveplayer(leave_vehicle)
+core.register_on_shutdown(function()
+	for _, p in ipairs(core.get_connected_players()) do leave_vehicle(p) end
+end)
+-- 上線時的保險（舊存檔、當機）：人沒在車上就把開車時改過的東西恢復；卡在車身裡就移到車外
+core.register_on_joinplayer(function(player)
+	local name = player:get_player_name()
+	core.after(2, function()
+		local p = core.get_player_by_name(name)
+		if not p or p:get_attach() then return end
+		p:hud_set_flags({hotbar = true, wielditem = true})
+		local vs = p:get_properties().visual_size
+		if vs and vs.x == 0 then p:set_properties({visual_size = {x = 1, y = 1, z = 1}}) end
+		rockmech.nametag_hide(name, false)
+		p:set_eye_offset({x = 0, y = 0, z = 0}, {x = 0, y = 0, z = 0})
+		p:set_camera({mode = "any"})
+		if player_api and player_api.player_attached[name] then
+			player_api.player_attached[name] = nil
+			player_api.set_animation(p, "stand")
+		end
+		local pp = p:get_pos()
+		for _, o in ipairs(core.get_objects_inside_radius(pp, 20)) do
+			local e = o:get_luaentity()
+			local def = e and e.vkind and TYPES[e.vkind]
+			if def then
+				local vp, yaw = o:get_pos(), o:get_yaw()
+				local c, sn = math.cos(yaw), math.sin(yaw)
+				local dx, dz = pp.x - vp.x, pp.z - vp.z
+				local lat, lon = dx * c + dz * sn, -dx * sn + dz * c
+				if math.abs(lat) < def.half + PLAYER_R and lon < def.half + PLAYER_R and lon > -(def.rear or def.half) - PLAYER_R
+						and pp.y + PLAYER_H > vp.y - def.half and pp.y < vp.y + (def.top or def.half) then
+					p:set_pos(outside_spot(e, -1))
+					break
+				end
+			end
+		end
+	end)
+end)
 
 -- 切換追蹤相機（on = true：駕駛掛到車子後上方的點上；false：回到駕駛座第一人稱）。Z 鍵、預拌車的瞄準模式用
 function V.set_chase(self, d, on)
