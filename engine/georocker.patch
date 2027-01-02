@@ -101,10 +101,18 @@ index 856ac43..6db07a0 100644
  #ifdef ENABLE_DYNAMIC_SHADOWS
  	if (f_shadow_strength > 0.0) {
 diff --git a/src/client/camera.cpp b/src/client/camera.cpp
-index 8f5936a..5ffbd97 100644
+index 8f5936a..716703a 100644
 --- a/src/client/camera.cpp
 +++ b/src/client/camera.cpp
-@@ -321,6 +321,11 @@ void Camera::update(LocalPlayer* player, f32 frametime, f32 tool_reload_ratio)
+@@ -8,6 +8,7 @@
+ #include "localplayer.h"
+ #include "player.h"
+ #include <cmath>
++#include <cstdio>
+ #include "client/renderingengine.h"
+ #include "client/content_cao.h"
+ #include "settings.h"
+@@ -321,6 +322,11 @@ void Camera::update(LocalPlayer* player, f32 frametime, f32 tool_reload_ratio)
  	f32 yaw = player->getYaw();
  	f32 pitch = player->getPitch();
  
@@ -116,7 +124,7 @@ index 8f5936a..5ffbd97 100644
  	// This is worse than `LocalPlayer::getPosition()` but
  	// mods expect the player head to be at the parent's position
  	// plus eye height.
-@@ -358,9 +363,19 @@ void Camera::update(LocalPlayer* player, f32 frametime, f32 tool_reload_ratio)
+@@ -358,9 +364,19 @@ void Camera::update(LocalPlayer* player, f32 frametime, f32 tool_reload_ratio)
  		case CAMERA_MODE_ANY:
  			assert(false);
  			break;
@@ -138,7 +146,7 @@ index 8f5936a..5ffbd97 100644
  		case CAMERA_MODE_THIRD:
  			eye_offset += player->eye_offset_third;
  			break;
-@@ -453,6 +468,40 @@ void Camera::update(LocalPlayer* player, f32 frametime, f32 tool_reload_ratio)
+@@ -453,6 +469,73 @@ void Camera::update(LocalPlayer* player, f32 frametime, f32 tool_reload_ratio)
  		m_camera_position = my_cp;
  	}
  
@@ -146,22 +154,55 @@ index 8f5936a..5ffbd97 100644
 +	// "georocker_orbit=<radius>", put the camera on a sphere of that radius around
 +	// the parent (the vehicle's pivot), opposite the look direction, pulled in
 +	// before walkable nodes. Computed every frame on the client, so it is smooth.
++	// "georocker_orbit=<radius>,<front>,<rear>,<side>,<up>" (level 3) also moves the
++	// pivot out of the vehicle: horizontally along the look by the box extent in that
++	// direction (front/rear/side, vehicle frame) and up by <up>, stopping before walkable
++	// nodes, so the crosshair lands in front of the vehicle instead of on it.
 +	m_orbit = false;
 +	if (GenericCAO *pc = dynamic_cast<GenericCAO *>(player->getParent())) {
 +		const std::string &it = pc->getProperties().infotext;
 +		const char *key = "georocker_orbit=";
 +		if (it.compare(0, strlen(key), key) == 0) {
-+			f32 r = rangelim((f32)atof(it.c_str() + strlen(key)), 1.0f, 60.0f) * BS;
++			float ov[5] = {0, 0, 0, 0, 0};
++			int on = sscanf(it.c_str() + strlen(key), "%f,%f,%f,%f,%f",
++					&ov[0], &ov[1], &ov[2], &ov[3], &ov[4]);
++			f32 r = rangelim((f32)ov[0], 1.0f, 60.0f) * BS;
 +			v3f dir = m_camera_direction;
 +			dir.normalize();
 +			v3f piv = player_position;
++			const NodeDefManager *nodemgr = m_client->ndef();
 +			if (gr_root && gr_root != pc) {
 +				// pivot from the vehicle's position this frame (attach the pivot at x = z = 0)
 +				u16 pid; std::string bone; v3f apos, arot; bool fv;
 +				pc->getAttachment(&pid, &bone, &apos, &arot, &fv);
 +				piv = gr_root->getPosition() + apos;
++				if (on >= 5) {
++					f32 rel = (yaw - gr_root->getVisualYaw()) * core::DEGTORAD;
++					f32 cr = std::cos(rel), sr = std::sin(rel);
++					f32 ext = rangelim((f32)ov[3], 0.0f, 30.0f) * std::fabs(sr) +
++						rangelim((f32)(cr >= 0 ? ov[1] : ov[2]), 0.0f, 30.0f) * std::fabs(cr);
++					v3f h(dir.X, 0, dir.Z);
++					f32 hl = h.getLength();
++					v3f off(0, rangelim((f32)ov[4], -10.0f, 10.0f), 0);
++					if (hl > 1e-3f)
++						off += h * (ext / hl);
++					off *= BS;
++					f32 len = off.getLength();
++					if (len > 1e-3f) {
++						v3f u = off / len;
++						f32 k = len;
++						for (f32 s = BS * 0.25f; s <= len; s += BS * 0.25f) {
++							MapNode n = m_client->getEnv().getClientMap()
++								.getNode(floatToInt(piv + u * s, BS));
++							if (nodemgr->get(n).walkable) {
++								k = std::max(0.0f, s - BS * 0.4f);
++								break;
++							}
++						}
++						piv += u * k;
++					}
++				}
 +			}
-+			const NodeDefManager *nodemgr = m_client->ndef();
 +			f32 d = r;
 +			for (f32 s = BS * 0.5f; s <= r; s += BS * 0.25f) {
 +				MapNode n = m_client->getEnv().getClientMap()

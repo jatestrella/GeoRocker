@@ -5,7 +5,7 @@ GeoRocker 用的引擎是 Luanti 5.15.1 加上這個資料夾裡的補丁。Luan
 
 ## 補丁
 
-- `georocker.patch`（全部的修改）。版本字串是 `-georocker2`，數字是功能等級（`rockmech.engine_level`，mods/rockmech/init.lua），
+- `georocker.patch`（全部的修改）。版本字串是 `-georocker3`，數字是功能等級（`rockmech.engine_level`，mods/rockmech/init.lua），
   伺服器依等級決定用不用下面的功能；原版 Luanti 和舊版引擎照舊走 Lua 的做法。
 
 **等級 1：相機**
@@ -33,6 +33,13 @@ GeoRocker 用的引擎是 Luanti 5.15.1 加上這個資料夾裡的補丁。Luan
   mods/rockmech/fem.lua 把模版攤平交給它，和 Lua 版是同一個方法（Jacobi 前處理），分給最多 8 條執行緒；
   答案跟 Lua 版只差在加總順序（約 1e-15），整個求解快 3–5 倍。`rockmech_fem_native = false` 一律用 Lua。
 
+**等級 3：環繞相機的中心移到車身外**
+
+- infotext 是 `georocker_orbit=<半徑>,<車頭>,<車尾>,<側邊>,<上>` 時（等級 1、2 只讀第一個數字），環繞中心從掛載點
+  沿視線（水平）移出「車身在這個方向的寬度」＝ 側邊 × |sin θ| ＋ 車頭或車尾 × |cos θ|（θ 是視線和這一格畫出來的車頭的夾角），
+  再往上移 `<上>`，中間碰到方塊就停在前面 0.4 格。十字準心落在車子前面，工作目標不會被車身擋住。
+  mods/rockmech/vehicles.lua 的 `orbit_pivot` 用同一套算瞄準射線。
+
 ## 編譯（Windows，Visual Studio 2022 + vcpkg）
 
 ```powershell
@@ -42,7 +49,7 @@ git apply ..\GeoRocker\engine\georocker.patch
 vcpkg install zlib zstd curl[ssl] openal-soft libvorbis libogg libjpeg-turbo sqlite3 freetype luajit gmp jsoncpp gettext[tools] sdl2 --triplet x64-windows --classic
 cmake -S . -B ..\luanti-build -G "Visual Studio 17 2022" -A x64 `
   -DCMAKE_TOOLCHAIN_FILE=C:/vcpkg/scripts/buildsystems/vcpkg.cmake -DVCPKG_MANIFEST_MODE=OFF -DVCPKG_TARGET_TRIPLET=x64-windows `
-  -DCMAKE_BUILD_TYPE=Release -DENABLE_CURSES=OFF -DRUN_IN_PLACE=TRUE -DVERSION_EXTRA=georocker2 `
+  -DCMAKE_BUILD_TYPE=Release -DENABLE_CURSES=OFF -DRUN_IN_PLACE=TRUE -DVERSION_EXTRA=georocker3 `
   "-DCMAKE_CXX_FLAGS=/DWIN32 /D_WINDOWS /EHsc /utf-8" "-DCMAKE_C_FLAGS=/DWIN32 /D_WINDOWS /utf-8"
 cmake --build ..\luanti-build --config Release --parallel
 ```

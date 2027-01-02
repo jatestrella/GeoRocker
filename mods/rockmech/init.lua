@@ -21,6 +21,7 @@ dofile(modpath .. "/notify.lua")       -- 遊戲訊息顯示在左下角（rockm
 -- 玩家用的引擎：GeoRocker 自己編的引擎版本字串帶 georocker<n>（n 是功能等級，沒有數字 = 1），原版 Luanti = 0。
 --   1：開車視角跟隨、環繞相機、駕駛室視角（engine/georocker.patch）
 --   2：內嵌網格（mesh = "grobj:" .. base64(zlib(OBJ))，節理跡線不用寫檔）、車燈聚光燈
+--   3：環繞相機的中心移到車身外（準心落在車前，vehicles.lua orbit_pivot）
 local engine_levels = {}
 function rockmech.engine_level(name)
 	local lv = engine_levels[name]

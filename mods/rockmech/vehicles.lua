@@ -900,11 +900,41 @@ function V.orbit_wheel(self, def, d)
 	local r0, lo, hi = V.orbit_range(def)
 	self.orbit_r = math.max(lo, math.min(hi, (self.orbit_r or r0) * 1.15 ^ dd))
 end
+-- 環繞中心移到車身外：沿視線（水平）移出車身在那個方向的寬度（車頭 half、車尾 rear、側邊 half）＋ 1 m，
+-- 抬到車頂高度，中間碰到方塊就停在前面。準心落在車子前面，目標不會被車身擋住。
+-- 自己的引擎要等級 3 才會照這樣算（camera.cpp）；等級 1、2 照舊繞車身中心，瞄準也照舊
+local PIV_M = 1.0
+local function orbit_box(def)
+	return def.half + PIV_M, (def.rear or def.half) + PIV_M, def.half + PIV_M, (def.top or def.half) - 0.5
+end
+local function piv_out(self, d)
+	return not self.chase_client or (d ~= nil and rockmech.engine_level(d:get_player_name()) >= 3)
+end
+local function orbit_pivot(self, def, d, look)
+	local p, yaw = self.object:get_pos(), self.object:get_yaw()
+	local c = {x = p.x, y = p.y + 0.5, z = p.z}
+	if not piv_out(self, d) then return c end
+	local fr, rr, sd, up = orbit_box(def)
+	local rel = (d and d:get_look_horizontal() or yaw) - yaw
+	local cr, sr = math.cos(rel), math.sin(rel)
+	local ext = sd * math.abs(sr) + (cr >= 0 and fr or rr) * math.abs(cr)
+	local hl = math.sqrt(look.x * look.x + look.z * look.z)
+	local off = {x = hl > 1e-3 and look.x / hl * ext or 0, y = up, z = hl > 1e-3 and look.z / hl * ext or 0}
+	local len = vector.length(off)
+	if len < 1e-3 then return c end
+	local k = len
+	for s = 0.25, len, 0.25 do      -- 跟 camera.cpp 一樣每 0.25 m 取樣
+		local q = vector.add(c, vector.multiply(off, s / len))
+		local nd = core.registered_nodes[core.get_node(vector.round(q)).name]
+		if nd and nd.walkable ~= false then k = math.max(0, s - 0.4); break end
+	end
+	return vector.add(c, vector.multiply(off, k / len))
+end
 local function chase_pos(self, def, d)
 	local p, yaw = self.object:get_pos(), self.object:get_yaw()
 	local R = self.orbit_r or V.orbit_range(def)
 	local look = d and d:get_look_dir() or {x = -math.sin(yaw) * 0.95, y = -0.3, z = math.cos(yaw) * 0.95}
-	local c = {x = p.x, y = p.y + 0.5, z = p.z}
+	local c = orbit_pivot(self, def, d, look)
 	local e = {x = c.x - look.x * R, y = c.y - look.y * R, z = c.z - look.z * R}
 	for pt in core.raycast(c, e, false, false) do
 		if pt.type == "node" then
@@ -927,12 +957,13 @@ function V.chase_eye(self, d)
 	local eh = d and d:get_properties().eye_height or SIT_EYE
 	return {x = p.x, y = p.y + eh, z = p.z}
 end
--- 自己的引擎（V.client_follows）：相機點掛在車身中心上方 0.5 m，半徑寫在相機點的 infotext，
--- 客戶端每一格畫面自己算環繞位置（luanti-src 的 camera.cpp），轉滑鼠不會抖
+-- 自己的引擎（V.client_follows）：相機點掛在車身中心上方 0.5 m，半徑（等級 3 再加移出車身的寬度）寫在相機點的 infotext，
+-- 客戶端每一格畫面自己算環繞位置（luanti-src 的 camera.cpp），轉滑鼠不會抖。等級 1、2 只讀第一個數字
 local function orbit_tag(self, def)
 	local R = self.orbit_r or V.orbit_range(def)
 	if self.chase and self.chase_tag ~= R then
-		self.chase:set_properties({infotext = ("georocker_orbit=%.2f"):format(R)})
+		local fr, rr, sd, up = orbit_box(def)
+		self.chase:set_properties({infotext = ("georocker_orbit=%.2f,%.2f,%.2f,%.2f,%.2f"):format(R, fr, rr, sd, up)})
 		self.chase_tag = R
 	end
 end
@@ -1899,7 +1930,6 @@ function V.set_chase(self, d, on)
 		d:set_eye_offset(eye_offset(def, self), V.third_off(d, def))
 		self.cam_last = nil
 	else
-		d:set_look_vertical(0.35)          -- 環繞相機從斜後上方看
 		self.wi_last = d:get_wield_index()
 		local c = core.add_entity(chase_pos(self, def), CHASE)
 		if not c then return end
@@ -1908,6 +1938,8 @@ function V.set_chase(self, d, on)
 		self.chase = c
 		self.chase_tag = nil
 		self.chase_client = V.client_follows(d)
+		-- 環繞相機從斜後上方看；環繞中心抬到車頂時看陡一點，準心才落在車前不遠處
+		d:set_look_vertical(piv_out(self, d) and 0.5 or 0.35)
 		if self.chase_client then
 			c:set_attach(self.object, "", {x = 0, y = 5, z = 0}, {x = 0, y = 0, z = 0})
 			orbit_tag(self, def)
