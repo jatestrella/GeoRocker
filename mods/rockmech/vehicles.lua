@@ -259,16 +259,9 @@ end
 local function wrap(a) return (a + math.pi) % (2 * math.pi) - math.pi end
 -- GeoRocker 自己編的引擎（版本字串含 georocker，luanti-src 的 game.cpp）：客戶端每一格畫面照掛載對象實際顯示的方向轉相機，
 -- 完全滑順，伺服器就不用再轉（不然轉兩次）。原版 Luanti 照舊由伺服器轉
-local follows = {}
 function V.client_follows(p)
-	local name = p:get_player_name()
-	if follows[name] == nil then
-		local info = core.get_player_information(name)
-		follows[name] = (info and info.version_string or ""):find("georocker", 1, true) ~= nil
-	end
-	return follows[name]
+	return rockmech.own_engine(p:get_player_name())
 end
-core.register_on_leaveplayer(function(p) follows[p:get_player_name()] = nil end)
 function V.turn_look(self, p, dyaw)
 	if V.client_follows(p) then return end
 	local name = p:get_player_name()
@@ -902,18 +895,14 @@ function V.orbit_wheel(self, def, d)
 end
 -- 環繞中心移到車身外：沿視線（水平）移出車身在那個方向的寬度（車頭 half、車尾 rear、側邊 half）＋ 1 m，
 -- 抬到車頂高度，中間碰到方塊就停在前面。準心落在車子前面，目標不會被車身擋住。
--- 自己的引擎要等級 3 才會照這樣算（camera.cpp）；等級 1、2 照舊繞車身中心，瞄準也照舊
+-- 自己的引擎在客戶端照同一套算（camera.cpp）；原版 Luanti 由伺服器移相機點
 local PIV_M = 1.0
 local function orbit_box(def)
 	return def.half + PIV_M, (def.rear or def.half) + PIV_M, def.half + PIV_M, (def.top or def.half) - 0.5
 end
-local function piv_out(self, d)
-	return not self.chase_client or (d ~= nil and rockmech.engine_level(d:get_player_name()) >= 3)
-end
 local function orbit_pivot(self, def, d, look)
 	local p, yaw = self.object:get_pos(), self.object:get_yaw()
 	local c = {x = p.x, y = p.y + 0.5, z = p.z}
-	if not piv_out(self, d) then return c end
 	local fr, rr, sd, up = orbit_box(def)
 	local rel = (d and d:get_look_horizontal() or yaw) - yaw
 	local cr, sr = math.cos(rel), math.sin(rel)
@@ -957,8 +946,8 @@ function V.chase_eye(self, d)
 	local eh = d and d:get_properties().eye_height or SIT_EYE
 	return {x = p.x, y = p.y + eh, z = p.z}
 end
--- 自己的引擎（V.client_follows）：相機點掛在車身中心上方 0.5 m，半徑（等級 3 再加移出車身的寬度）寫在相機點的 infotext，
--- 客戶端每一格畫面自己算環繞位置（luanti-src 的 camera.cpp），轉滑鼠不會抖。等級 1、2 只讀第一個數字
+-- 自己的引擎（V.client_follows）：相機點掛在車身中心上方 0.5 m，半徑和移出車身的寬度寫在相機點的 infotext，
+-- 客戶端每一格畫面自己算環繞位置（luanti-src 的 camera.cpp），轉滑鼠不會抖
 local function orbit_tag(self, def)
 	local R = self.orbit_r or V.orbit_range(def)
 	if self.chase and self.chase_tag ~= R then
@@ -1938,8 +1927,8 @@ function V.set_chase(self, d, on)
 		self.chase = c
 		self.chase_tag = nil
 		self.chase_client = V.client_follows(d)
-		-- 環繞相機從斜後上方看；環繞中心抬到車頂時看陡一點，準心才落在車前不遠處
-		d:set_look_vertical(piv_out(self, d) and 0.5 or 0.35)
+		-- 環繞相機從斜後上方看；環繞中心抬到車頂，看陡一點準心才落在車前不遠處
+		d:set_look_vertical(0.5)
 		if self.chase_client then
 			c:set_attach(self.object, "", {x = 0, y = 5, z = 0}, {x = 0, y = 0, z = 0})
 			orbit_tag(self, def)

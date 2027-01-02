@@ -5,7 +5,7 @@
 --   近燈：車頭前 NEAR m（亮度 13）；遠燈：再往前 FAR m（亮度 11）；大車（車身長）照得比較遠。
 --   只放在空氣格（從車底高度往上找 3 格）；碎石流過、掉下來就壓掉（group rubble_breaks，見 collapse.lua）。
 --   光源方塊有計時器，沒被續期就自己消失（車子卸載、伺服器當掉也不會留在地圖上）；重開時清掉殘留的
--- 玩家都用 GeoRocker 引擎（等級 2）時改用聚光燈：車頭掛一個看不見的小實體，infotext 是
+-- 玩家都用 GeoRocker 引擎時改用聚光燈：車頭掛一個看不見的小實體，infotext 是
 --   "georocker_light=<距離 m>,<半角 °>"，引擎每一格畫面照它的位置、方向在著色器裡打光（game.cpp 的 gr_update_headlights），
 --   光跟著車滑順移動，不用放方塊。燈關著的時候 infotext 清空
 
@@ -122,7 +122,7 @@ core.register_globalstep(function(dtime)
 	t = t + dtime
 	if t < STEP then return end
 	t = 0
-	local spot = rockmech.all_engine(2)
+	local spot = rockmech.all_engine()
 	for _, self in pairs(V.by_uid) do
 		local obj = self.object
 		local pos = obj and obj:get_pos()

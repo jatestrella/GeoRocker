@@ -253,9 +253,9 @@ local function rebuild(bx, by, bz)
 		b.path, b.pending = nil, nil
 		return
 	end
-	-- 玩家都用 GeoRocker 引擎（等級 2）：網格壓縮後直接放進實體的 mesh 屬性（"grobj:" 開頭，引擎的 Client::getMesh 認得），
+	-- 玩家都用 GeoRocker 引擎：網格壓縮後直接放進實體的 mesh 屬性（"grobj:" 開頭，引擎的 Client::getMesh 認得），
 	-- 不寫檔、不用動態媒體，後來才進入範圍的玩家跟著實體一起收到
-	if rockmech.all_engine(2) then
+	if rockmech.all_engine() then
 		local data = "grobj:" .. core.encode_base64(core.compress(obj_text, "deflate", 9))
 		if #data <= INLINE_MAX then
 			b.path, b.pending, b.sent = nil, nil, nil
@@ -364,7 +364,7 @@ core.register_globalstep(function(dtime)
 	local want = {}
 	local todo = {}
 	local pushes = 0
-	local R = rockmech.all_engine(2) and ERANGE or RANGE
+	local R = rockmech.all_engine() and ERANGE or RANGE
 	local VR = math.max(1, math.min(3, R - 1))
 	for _, player in ipairs(core.get_connected_players()) do
 		local pname = player:get_player_name()

@@ -18,31 +18,29 @@ end
 
 dofile(modpath .. "/notify.lua")       -- 遊戲訊息顯示在左下角（rockmech.notify）
 
--- 玩家用的引擎：GeoRocker 自己編的引擎版本字串帶 georocker<n>（n 是功能等級，沒有數字 = 1），原版 Luanti = 0。
---   1：開車視角跟隨、環繞相機、駕駛室視角（engine/georocker.patch）
---   2：內嵌網格（mesh = "grobj:" .. base64(zlib(OBJ))，節理跡線不用寫檔）、車燈聚光燈
---   3：環繞相機的中心移到車身外（準心落在車前，vehicles.lua orbit_pivot）
-local engine_levels = {}
-function rockmech.engine_level(name)
-	local lv = engine_levels[name]
-	if lv == nil then
+-- 玩家用的是不是 GeoRocker 自己編的引擎（版本字串帶 georocker，engine/georocker.patch）。不分版本：
+-- 引擎跟著「更新遊戲」一起更新，一律當成最新的（開車視角跟隨、環繞相機、駕駛室視角、內嵌網格、車燈聚光燈…）；
+-- 原版 Luanti 照舊走 Lua 的做法
+local own = {}
+function rockmech.own_engine(name)
+	local v = own[name]
+	if v == nil then
 		local info = core.get_player_information(name)
-		local n = (info and info.version_string or ""):match("georocker(%d*)")
-		lv = n and (tonumber(n) or 1) or 0
-		if info then engine_levels[name] = lv end
+		v = (info and info.version_string or ""):find("georocker", 1, true) ~= nil
+		if info then own[name] = v end
 	end
-	return lv
+	return v
 end
--- 連線中的玩家是不是都用等級 ≥ lv 的引擎（沒有人連線 → false）
-function rockmech.all_engine(lv)
+-- 連線中的玩家是不是都用 GeoRocker 引擎（沒有人連線 → false）
+function rockmech.all_engine()
 	local any = false
 	for _, p in ipairs(core.get_connected_players()) do
-		if rockmech.engine_level(p:get_player_name()) < lv then return false end
+		if not rockmech.own_engine(p:get_player_name()) then return false end
 		any = true
 	end
 	return any
 end
-core.register_on_leaveplayer(function(p) engine_levels[p:get_player_name()] = nil end)
+core.register_on_leaveplayer(function(p) own[p:get_player_name()] = nil end)
 
 -- 純模組
 rockmech.config = dofile(modpath .. "/config.lua")

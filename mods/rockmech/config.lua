@@ -457,7 +457,7 @@ config.jointtex_defaults = {
 	style = "plane",          -- plane：真實平面跡線（斜線）；edges：沿方塊邊緣＋節理面上色；
 	                          -- mesh：不用方塊變體，跡線以區塊網格疊在岩面上（組數不限；jointmesh.lua）
 	mesh_range = 3,           -- mesh：玩家周圍幾個區塊（16 m）內顯示
-	mesh_range_engine = 5,    -- mesh：玩家都用 GeoRocker 引擎（等級 2，網格直接放在實體屬性、不寫檔）時顯示幾個區塊
+	mesh_range_engine = 5,    -- mesh：玩家都用 GeoRocker 引擎（網格直接放在實體屬性、不寫檔）時顯示幾個區塊
 	mesh_width = 0.06,        -- mesh：跡線寬度 (m)
 	mesh_overlay = false,     -- plane、q5e 模式下另外疊一層紅色網格跡線（檢查用：真實位置）
 	                          -- q5e：跡線量化到每邊 q_div + 1 個點（角 + 等分點），每格一個實體疊線段貼圖（組數不限、沒有動態網格）
