@@ -893,22 +893,23 @@ function V.orbit_wheel(self, def, d)
 	local r0, lo, hi = V.orbit_range(def)
 	self.orbit_r = math.max(lo, math.min(hi, (self.orbit_r or r0) * 1.15 ^ dd))
 end
--- 環繞中心移到車身外：沿視線（水平）移出車身在那個方向的寬度（車頭 half、車尾 rear、側邊 half）＋ 1 m，
--- 抬到車頂高度，中間碰到方塊就停在前面。準心落在車子前面，目標不會被車身擋住。
+-- 環繞中心移到車身外：沿視線（水平）移出車身在那個方向的寬度（車頭 half、車尾 rear、側邊 half）＋ 0.5 m，
+-- 抬到車身中心和車頂的中間，中間碰到方塊就停在前面。準心落在車子前面，目標不會被車身擋住。
+-- 水平方向照視線的左右角度算（往正下方看時視線沒有水平分量，不能用它）
 -- 自己的引擎在客戶端照同一套算（camera.cpp）；原版 Luanti 由伺服器移相機點
-local PIV_M = 1.0
+local PIV_M = 0.5
 local function orbit_box(def)
-	return def.half + PIV_M, (def.rear or def.half) + PIV_M, def.half + PIV_M, (def.top or def.half) - 0.5
+	return def.half + PIV_M, (def.rear or def.half) + PIV_M, def.half + PIV_M, (def.top or def.half) * 0.5 - 0.5
 end
 local function orbit_pivot(self, def, d, look)
 	local p, yaw = self.object:get_pos(), self.object:get_yaw()
 	local c = {x = p.x, y = p.y + 0.5, z = p.z}
 	local fr, rr, sd, up = orbit_box(def)
-	local rel = (d and d:get_look_horizontal() or yaw) - yaw
+	local lh = d and d:get_look_horizontal() or yaw
+	local rel = lh - yaw
 	local cr, sr = math.cos(rel), math.sin(rel)
 	local ext = sd * math.abs(sr) + (cr >= 0 and fr or rr) * math.abs(cr)
-	local hl = math.sqrt(look.x * look.x + look.z * look.z)
-	local off = {x = hl > 1e-3 and look.x / hl * ext or 0, y = up, z = hl > 1e-3 and look.z / hl * ext or 0}
+	local off = {x = -math.sin(lh) * ext, y = up, z = math.cos(lh) * ext}
 	local len = vector.length(off)
 	if len < 1e-3 then return c end
 	local k = len
@@ -1927,8 +1928,8 @@ function V.set_chase(self, d, on)
 		self.chase = c
 		self.chase_tag = nil
 		self.chase_client = V.client_follows(d)
-		-- 環繞相機從斜後上方看；環繞中心抬到車頂，看陡一點準心才落在車前不遠處
-		d:set_look_vertical(0.5)
+		-- 環繞相機從斜後上方看，看陡一點準心才落在車前不遠處
+		d:set_look_vertical(0.6)
 		if self.chase_client then
 			c:set_attach(self.object, "", {x = 0, y = 5, z = 0}, {x = 0, y = 0, z = 0})
 			orbit_tag(self, def)

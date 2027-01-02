@@ -101,7 +101,7 @@ index 856ac43..6db07a0 100644
  #ifdef ENABLE_DYNAMIC_SHADOWS
  	if (f_shadow_strength > 0.0) {
 diff --git a/src/client/camera.cpp b/src/client/camera.cpp
-index 8f5936a..716703a 100644
+index 8f5936a..e00b265 100644
 --- a/src/client/camera.cpp
 +++ b/src/client/camera.cpp
 @@ -8,6 +8,7 @@
@@ -146,7 +146,7 @@ index 8f5936a..716703a 100644
  		case CAMERA_MODE_THIRD:
  			eye_offset += player->eye_offset_third;
  			break;
-@@ -453,6 +469,73 @@ void Camera::update(LocalPlayer* player, f32 frametime, f32 tool_reload_ratio)
+@@ -453,6 +469,77 @@ void Camera::update(LocalPlayer* player, f32 frametime, f32 tool_reload_ratio)
  		m_camera_position = my_cp;
  	}
  
@@ -181,7 +181,11 @@ index 8f5936a..716703a 100644
 +					f32 cr = std::cos(rel), sr = std::sin(rel);
 +					f32 ext = rangelim((f32)ov[3], 0.0f, 30.0f) * std::fabs(sr) +
 +						rangelim((f32)(cr >= 0 ? ov[1] : ov[2]), 0.0f, 30.0f) * std::fabs(cr);
-+					v3f h(dir.X, 0, dir.Z);
++					// horizontal look from the yaw alone (the look has no horizontal part
++					// when the pitch is exactly +-90)
++					v3f h = m_playernode->getAbsoluteTransformation()
++						.rotateAndScaleVect(v3f(0, 0, 1));
++					h.Y = 0;
 +					f32 hl = h.getLength();
 +					v3f off(0, rangelim((f32)ov[4], -10.0f, 10.0f), 0);
 +					if (hl > 1e-3f)

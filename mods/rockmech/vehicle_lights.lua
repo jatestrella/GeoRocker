@@ -94,7 +94,7 @@ core.register_entity(LAMP, {
 local lamps = {}          -- uid → {obj, on}
 local function lamp_spec(def)
 	local half = def.half or 1.5
-	return ("georocker_light=%d,%d"):format(half > 2.5 and 35 or 25, 35)
+	return ("georocker_light=%d,%d"):format(half > 2.5 and 35 or 25, 45)
 end
 local function lamp_set(self, def, on)
 	local L = lamps[self.uid]
@@ -103,7 +103,8 @@ local function lamp_set(self, def, on)
 		local obj = core.add_entity(self.object:get_pos(), LAMP)
 		if not obj then return end
 		local half = def.half or 1.5
-		obj:set_attach(self.object, "", {x = 0, y = 8, z = half * 10}, {x = 0, y = 0, z = 0})
+		-- 車頭燈的高度（離地約 1 m；車身中心離地 half），光從車頭前面就開始照到地面
+		obj:set_attach(self.object, "", {x = 0, y = (1.0 - half) * 10, z = half * 10 + 1}, {x = 0, y = 0, z = 0})
 		L = {obj = obj, on = false}
 		lamps[self.uid] = L
 	end
