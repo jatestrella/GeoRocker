@@ -1778,6 +1778,16 @@ function V.board_driver(self, player)
 	player:set_camera({mode = "first"})
 	set_seated(player, true, def.pushed and "stand")
 	if V.update_hud then V.update_hud(self) end
+	V.restore_view(self, player)
+end
+-- 視角記在玩家身上：上次按 Z 換成追蹤視角，下次當駕駛上車就直接用追蹤視角（不用每次上車再按一次 Z）
+local VIEW_KEY = "rockmech:chase_view"
+function V.restore_view(self, player)
+	local def = TYPES[self.vkind]
+	if def and not def.pushed and player:get_meta():get_int(VIEW_KEY) == 1 then V.set_chase(self, player, true) end
+end
+function V.save_view(player, chase)
+	player:get_meta():set_int(VIEW_KEY, chase and 1 or 0)
 end
 -- 追蹤相機時人掛在車子後上方的相機點上：身體、名牌藏起來（駕駛座上另外有一個人偶，V.cab_figure），不然別人看到人飄在空中
 local function chase_hide(self, d, on)
@@ -2110,6 +2120,7 @@ function V.register(kind, def)
 			clicker:set_camera({mode = "first"})
 			set_seated(clicker, true, def.pushed and "stand")
 			update_hud(self)
+			V.restore_view(self, clicker)
 		end,
 		-- 爆炸（tnt）：扣耐久度。tnt 的 damage = 4 / 距離 × 半徑；×5 換成 kJ（貼著爆炸約 −60 %、4 m 外約 −15 %）
 		on_blast = function(self, damage)
@@ -2365,6 +2376,7 @@ function V.register(kind, def)
 			if d then
 				if ctrl.zoom and not self.zoom_held and not def.pushed and not held then
 					V.set_chase(self, d, not self.chase)
+					V.save_view(d, self.chase ~= nil)
 				end
 				self.zoom_held = ctrl.zoom
 			end
